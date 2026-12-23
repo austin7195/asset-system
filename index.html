@@ -4240,10 +4240,19 @@ window.TEMPLATE_DOCX_BASE64 =
   }
 
   /* 資產清冊匯出 Excel，兩種格式：
-     總表格式＝公司資產總表原檔格式（第 1 頁「資產總表」＋各部門分頁，
-     21 欄順序與名稱、欄寬、微軟正黑體 12、白底儲存格樣式直接寫入，
-     不用表格包裝、不用 TableStyleMedium7，所以不會是綠色底）；
-     原始格式＝剛開始建置時的清冊格式（TableStyleMedium7 表格＋篩選）。
+     總表格式＝公司資產總表原檔格式，分開處理第 1 頁與部門分頁：
+     第 1 頁「資產總表」白底（21 欄順序與名稱、總表原檔欄寬、微軟正黑體
+     12、標題粗體黑字、供應廠商標題 14pt、框線左／右／下 thin 上無、
+     資料列白底 12pt、列高 30pt、凍結 A2，不套任何表格樣式名稱，
+     只有工作表 AutoFilter 篩選箭頭）；
+     後面各部門分頁綠色底（套 TableStyleMedium7、showRowStripes=1，
+     儲存格不寫填滿、不寫框線、不寫直接樣式，標題不粗體、微軟正黑體
+     12pt、預設列高 15.75pt、不凍結，欄寬用原檔該部門分頁自己的欄寬，
+     讓 Excel 自己渲染綠色標題與綠白相間資料列，不用色號假裝綠色）；
+     原始格式＝剛開始建置時的清冊欄位（11 欄、依部門分頁），維持不變。
+     兩種格式每個工作表都有 AutoFilter 篩選箭頭（範圍＝標題列＋全部
+     資料列；部門分頁的 AutoFilter 在表格定義裡，跟公司原檔一樣），
+     點開可篩選該欄的值。
      rows 為 listAssets 回傳的資產列（目前篩選結果或完整總表全部資產）。 */
   /* 資產欄位目錄：公司資產總表 21 欄＋單位分頁多出的保管人、座位編號/分機、
      114/10/20盤點、座位編號/分機2、115/11/04盤點，精確位置拆樓層與使用地點。
@@ -4375,32 +4384,64 @@ window.TEMPLATE_DOCX_BASE64 =
   /* 原始清冊的 Office 主題，表格樣式顏色才會與原檔一致 */
   var XLSX_THEME = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office 佈景主題"><a:themeElements><a:clrScheme name="Office"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2><a:accent1><a:srgbClr val="4472C4"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3><a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6><a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme><a:fontScheme name="Office"><a:majorFont><a:latin typeface="Calibri Light" panose="020F0302020204030204"/><a:ea typeface=""/><a:cs typeface=""/><a:font script="Jpan" typeface="游ゴシック Light"/><a:font script="Hang" typeface="맑은 고딕"/><a:font script="Hans" typeface="等线 Light"/><a:font script="Hant" typeface="新細明體"/><a:font script="Arab" typeface="Times New Roman"/><a:font script="Hebr" typeface="Times New Roman"/><a:font script="Thai" typeface="Tahoma"/><a:font script="Ethi" typeface="Nyala"/><a:font script="Beng" typeface="Vrinda"/><a:font script="Gujr" typeface="Shruti"/><a:font script="Khmr" typeface="MoolBoran"/><a:font script="Knda" typeface="Tunga"/><a:font script="Guru" typeface="Raavi"/><a:font script="Cans" typeface="Euphemia"/><a:font script="Cher" typeface="Plantagenet Cherokee"/><a:font script="Yiii" typeface="Microsoft Yi Baiti"/><a:font script="Tibt" typeface="Microsoft Himalaya"/><a:font script="Thaa" typeface="MV Boli"/><a:font script="Deva" typeface="Mangal"/><a:font script="Telu" typeface="Gautami"/><a:font script="Taml" typeface="Latha"/><a:font script="Syrc" typeface="Estrangelo Edessa"/><a:font script="Orya" typeface="Kalinga"/><a:font script="Mlym" typeface="Kartika"/><a:font script="Laoo" typeface="DokChampa"/><a:font script="Sinh" typeface="Iskoola Pota"/><a:font script="Mong" typeface="Mongolian Baiti"/><a:font script="Viet" typeface="Times New Roman"/><a:font script="Uigh" typeface="Microsoft Uighur"/><a:font script="Geor" typeface="Sylfaen"/><a:font script="Armn" typeface="Arial"/><a:font script="Bugi" typeface="Leelawadee UI"/><a:font script="Bopo" typeface="Microsoft JhengHei"/><a:font script="Java" typeface="Javanese Text"/><a:font script="Lisu" typeface="Segoe UI"/><a:font script="Mymr" typeface="Myanmar Text"/><a:font script="Nkoo" typeface="Ebrima"/><a:font script="Olck" typeface="Nirmala UI"/><a:font script="Osma" typeface="Ebrima"/><a:font script="Phag" typeface="Phagspa"/><a:font script="Syrn" typeface="Estrangelo Edessa"/><a:font script="Syrj" typeface="Estrangelo Edessa"/><a:font script="Syre" typeface="Estrangelo Edessa"/><a:font script="Sora" typeface="Nirmala UI"/><a:font script="Tale" typeface="Microsoft Tai Le"/><a:font script="Talu" typeface="Microsoft New Tai Lue"/><a:font script="Tfng" typeface="Ebrima"/></a:majorFont><a:minorFont><a:latin typeface="Calibri" panose="020F0502020204030204"/><a:ea typeface=""/><a:cs typeface=""/><a:font script="Jpan" typeface="游ゴシック"/><a:font script="Hang" typeface="맑은 고딕"/><a:font script="Hans" typeface="等线"/><a:font script="Hant" typeface="新細明體"/><a:font script="Arab" typeface="Arial"/><a:font script="Hebr" typeface="Arial"/><a:font script="Thai" typeface="Tahoma"/><a:font script="Ethi" typeface="Nyala"/><a:font script="Beng" typeface="Vrinda"/><a:font script="Gujr" typeface="Shruti"/><a:font script="Khmr" typeface="DaunPenh"/><a:font script="Knda" typeface="Tunga"/><a:font script="Guru" typeface="Raavi"/><a:font script="Cans" typeface="Euphemia"/><a:font script="Cher" typeface="Plantagenet Cherokee"/><a:font script="Yiii" typeface="Microsoft Yi Baiti"/><a:font script="Tibt" typeface="Microsoft Himalaya"/><a:font script="Thaa" typeface="MV Boli"/><a:font script="Deva" typeface="Mangal"/><a:font script="Telu" typeface="Gautami"/><a:font script="Taml" typeface="Latha"/><a:font script="Syrc" typeface="Estrangelo Edessa"/><a:font script="Orya" typeface="Kalinga"/><a:font script="Mlym" typeface="Kartika"/><a:font script="Laoo" typeface="DokChampa"/><a:font script="Sinh" typeface="Iskoola Pota"/><a:font script="Mong" typeface="Mongolian Baiti"/><a:font script="Viet" typeface="Arial"/><a:font script="Uigh" typeface="Microsoft Uighur"/><a:font script="Geor" typeface="Sylfaen"/><a:font script="Armn" typeface="Arial"/><a:font script="Bugi" typeface="Leelawadee UI"/><a:font script="Bopo" typeface="Microsoft JhengHei"/><a:font script="Java" typeface="Javanese Text"/><a:font script="Lisu" typeface="Segoe UI"/><a:font script="Mymr" typeface="Myanmar Text"/><a:font script="Nkoo" typeface="Ebrima"/><a:font script="Olck" typeface="Nirmala UI"/><a:font script="Osma" typeface="Ebrima"/><a:font script="Phag" typeface="Phagspa"/><a:font script="Syrn" typeface="Estrangelo Edessa"/><a:font script="Syrj" typeface="Estrangelo Edessa"/><a:font script="Syre" typeface="Estrangelo Edessa"/><a:font script="Sora" typeface="Nirmala UI"/><a:font script="Tale" typeface="Microsoft Tai Le"/><a:font script="Talu" typeface="Microsoft New Tai Lue"/><a:font script="Tfng" typeface="Ebrima"/></a:minorFont></a:fontScheme><a:fmtScheme name="Office"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:schemeClr val="phClr"><a:lumMod val="110000"/><a:satMod val="105000"/><a:tint val="67000"/></a:schemeClr></a:gs><a:gs pos="50000"><a:schemeClr val="phClr"><a:lumMod val="105000"/><a:satMod val="103000"/><a:tint val="73000"/></a:schemeClr></a:gs><a:gs pos="100000"><a:schemeClr val="phClr"><a:lumMod val="105000"/><a:satMod val="109000"/><a:tint val="81000"/></a:schemeClr></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:schemeClr val="phClr"><a:satMod val="103000"/><a:lumMod val="102000"/><a:tint val="94000"/></a:schemeClr></a:gs><a:gs pos="50000"><a:schemeClr val="phClr"><a:satMod val="110000"/><a:lumMod val="100000"/><a:shade val="100000"/></a:schemeClr></a:gs><a:gs pos="100000"><a:schemeClr val="phClr"><a:lumMod val="99000"/><a:satMod val="120000"/><a:shade val="78000"/></a:schemeClr></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/><a:miter lim="800000"/></a:ln><a:ln w="12700" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/><a:miter lim="800000"/></a:ln><a:ln w="19050" cap="flat" cmpd="sng" algn="ctr"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:prstDash val="solid"/><a:miter lim="800000"/></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst><a:outerShdw blurRad="57150" dist="19050" dir="5400000" algn="ctr" rotWithShape="0"><a:srgbClr val="000000"><a:alpha val="63000"/></a:srgbClr></a:outerShdw></a:effectLst></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"><a:tint val="95000"/><a:satMod val="170000"/></a:schemeClr></a:solidFill><a:gradFill rotWithShape="1"><a:gsLst><a:gs pos="0"><a:schemeClr val="phClr"><a:tint val="93000"/><a:satMod val="150000"/><a:shade val="98000"/><a:lumMod val="102000"/></a:schemeClr></a:gs><a:gs pos="50000"><a:schemeClr val="phClr"><a:tint val="98000"/><a:satMod val="130000"/><a:shade val="90000"/><a:lumMod val="103000"/></a:schemeClr></a:gs><a:gs pos="100000"><a:schemeClr val="phClr"><a:shade val="63000"/><a:satMod val="120000"/></a:schemeClr></a:gs></a:gsLst><a:lin ang="5400000" scaled="0"/></a:gradFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/><a:extLst><a:ext uri="{05A4C25C-085E-4340-85A3-A5531E510DB2}"><thm15:themeFamily xmlns:thm15="http://schemas.microsoft.com/office/thememl/2012/main" name="Office Theme" id="{62F939B6-93AF-4DB8-9C6B-D6C7DFDC589F}" vid="{4A3C46E8-61CC-4603-A589-7422A47A8E4A}"/></a:ext></a:extLst></a:theme>';
   /* 分頁順序：公司資產總表 24 個單位（同總表單位分頁順序與名稱）；
-     表格名稱不能有連字號，換成底線。沒有資產的分頁也保留，只放欄位標題。 */
+     表格名稱不能有連字號，換成底線。沒有資產的分頁也保留，只放欄位標題。
+     widths＝公司原檔該部門分頁自己的欄寬，順序同 ASSET_DEPT_WIDTH_KEYS
+     （原檔部門分頁 25 欄：第 4 欄原為保管人，匯出第 4 欄部門總管理人
+     沿用該頁第 4 欄寬；座位編號/分機與三個可編輯欄位照原檔位置欄寬）。 */
+  var ASSET_DEPT_WIDTH_KEYS = ["employeeId", "code", "dept", "deptManager",
+    "preciseLocation", "userName", "name", "changeDate", "employmentStatus",
+    "accountType", "amortYears", "brand", "model", "serialNo", "spec",
+    "amount", "supplier", "acquireDate", "purchaseNo", "paymentNo", "note",
+    "seatExt", "histCheck", "seatExt2", "check115"];
   var XLSX_SHEETS = [
-    { name: "亞衛_執行長室", table: "亞衛_執行長室" },
-    { name: "亞衛_新聞_管理部", table: "亞衛_新聞_管理部" },
-    { name: "亞衛_新聞一台_國際中心-剪接組", table: "亞衛_新聞一台_國際中心_剪接組" },
-    { name: "亞衛_新聞一台_國際中心-編譯組", table: "亞衛_新聞一台_國際中心_編譯組" },
-    { name: "亞衛_新聞一台_國際中心-編輯組", table: "亞衛_新聞一台_國際中心_編輯組" },
-    { name: "亞衛_新聞一台_節目中心", table: "亞衛_新聞一台_節目中心" },
-    { name: "亞衛_新聞二台_台灣台-剪接組", table: "亞衛_新聞二台_台灣台_剪接組" },
-    { name: "亞衛_新聞二台_台灣台_編輯組", table: "亞衛_新聞二台_台灣台_編輯組" },
-    { name: "亞衛_新聞二台_採訪中心-攝影組", table: "亞衛_新聞二台_採訪中心_攝影組" },
-    { name: "亞衛_新聞二台_採訪中心-文字組", table: "亞衛_新聞二台_採訪中心_文字組" },
-    { name: "亞衛_新聞部_主播組", table: "亞衛_新聞部_主播組" },
-    { name: "亞衛_新聞部_副總辦公室", table: "亞衛_新聞部_副總辦公室" },
-    { name: "亞衛_新聞部_工程製播中心", table: "亞衛_新聞部_工程製播中心" },
-    { name: "亞衛_新聞部_新媒體中心_影音內容組", table: "亞衛_新聞部_新媒體中心_影音內容組" },
-    { name: "亞衛_新聞部_財經台", table: "亞衛_新聞部_財經台" },
-    { name: "亞衛_節目部_外景組", table: "亞衛_節目部_外景組" },
-    { name: "亞衛_節目部_頻道編播中心", table: "亞衛_節目部_頻道編播中心" },
-    { name: "亞衛_董事長辦公室", table: "亞衛_董事長辦公室" },
-    { name: "亞衛_行政處_人資", table: "亞衛_行政處_人資" },
-    { name: "亞衛_行政處_管理部", table: "亞衛_行政處_管理部" },
-    { name: "亞衛_行政處_財務", table: "亞衛_行政處_財務" },
-    { name: "亞衛_行政處_資訊部", table: "亞衛_行政處_資訊部" },
-    { name: "亞衛_新聞部_副總監辦公室", table: "亞衛_新聞部_副總監辦公室" },
-    { name: "亞衛_新聞部_新媒體_視創製作組", table: "亞衛_新聞部_新媒體_視創製作組" },
+    { name: "亞衛_執行長室", table: "亞衛_執行長室",
+      widths: [10.44140625, 11.33203125, 13.33203125, 13.33203125, 19.21875, 8.6640625, 18.33203125, 10.44140625, 11.21875, 11.21875, 10.44140625, 30.5546875, 12.77734375, 20.44140625, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 16, 16.6640625, 16.21875, 16.6640625] },
+    { name: "亞衛_新聞_管理部", table: "亞衛_新聞_管理部",
+      widths: [10.44140625, 11.33203125, 16.109375, 17.21875, 17.33203125, 8.6640625, 12.44140625, 10.44140625, 11.21875, 11.21875, 10.44140625, 30.5546875, 19.44140625, 20.44140625, 80.88671875, 8.6640625, 24.109375, 22.5546875, 14.44140625, 10.44140625, 6.88671875, 17.109375, 16.6640625, 17.109375, 16.6640625] },
+    { name: "亞衛_新聞一台_國際中心-剪接組", table: "亞衛_新聞一台_國際中心_剪接組",
+      widths: [16.44140625, 11.33203125, 28.6640625, 13.33203125, 19.21875, 8.6640625, 12.44140625, 17.88671875, 11.21875, 11.21875, 10.44140625, 10.109375, 18.5546875, 20.44140625, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 17.109375, 16.6640625, 17.109375, 16.6640625] },
+    { name: "亞衛_新聞一台_國際中心-編譯組", table: "亞衛_新聞一台_國際中心_編譯組",
+      widths: [13.77734375, 11.33203125, 28.6640625, 9.44140625, 15.33203125, 11.6640625, 19.44140625, 17.88671875, 11.21875, 11.21875, 10.44140625, 30.5546875, 12.88671875, 23.44140625, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 17.109375, 16.6640625, 17.109375, 16.6640625] },
+    { name: "亞衛_新聞一台_國際中心-編輯組", table: "亞衛_新聞一台_國際中心_編輯組",
+      widths: [10.44140625, 11.33203125, 28.6640625, 11.33203125, 19.21875, 8.6640625, 19.44140625, 29.88671875, 11.21875, 11.21875, 10.44140625, 30.5546875, 12.88671875, 23.5546875, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 17.109375, 16.6640625, 17.109375, 16.6640625] },
+    { name: "亞衛_新聞一台_節目中心", table: "亞衛_新聞一台_節目中心",
+      widths: [13.77734375, 11.33203125, 21.88671875, 13.33203125, 21.21875, 11.6640625, 12.44140625, 17.88671875, 11.21875, 14.33203125, 10.44140625, 6.88671875, 10.5546875, 20.44140625, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 17.109375, 16.6640625, 17.109375, 16.6640625] },
+    { name: "亞衛_新聞二台_台灣台-剪接組", table: "亞衛_新聞二台_台灣台_剪接組",
+      widths: [16.44140625, 11.33203125, 26.6640625, 13.33203125, 16.33203125, 15.5546875, 12.44140625, 17.88671875, 11.21875, 11.21875, 10.44140625, 10.109375, 15.33203125, 20.44140625, 80.88671875, 8.6640625, 24.109375, 22.5546875, 14.44140625, 10.44140625, 6.88671875, 21, 16.6640625, 17.109375, 16.6640625] },
+    { name: "亞衛_新聞二台_台灣台_編輯組", table: "亞衛_新聞二台_台灣台_編輯組",
+      widths: [13.77734375, 11.33203125, 26.6640625, 13.33203125, 19.21875, 15.5546875, 19.44140625, 17.88671875, 11.21875, 11.21875, 10.44140625, 30.5546875, 15.33203125, 23.21875, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 21, 16.6640625, 17.109375, 16.6640625] },
+    { name: "亞衛_新聞二台_採訪中心-攝影組", table: "亞衛_新聞二台_採訪中心_攝影組",
+      widths: [10.44140625, 11.33203125, 28.6640625, 11.33203125, 30.109375, 20.21875, 30.33203125, 17.88671875, 11.21875, 11.21875, 10.44140625, 18.6640625, 22.5546875, 20.44140625, 80.88671875, 8.6640625, 24.109375, 23.6640625, 16.44140625, 10.44140625, 6.88671875, 17.44140625, 16.6640625, 17.109375, 16.6640625] },
+    { name: "亞衛_新聞二台_採訪中心-文字組", table: "亞衛_新聞二台_採訪中心_文字組",
+      widths: [16.44140625, 11.33203125, 28.6640625, 13.33203125, 30.109375, 11.6640625, 19.44140625, 17.88671875, 11.21875, 11.21875, 10.44140625, 30.5546875, 12.88671875, 23.6640625, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 17.44140625, 16.6640625, 17.44140625, 16.6640625] },
+    { name: "亞衛_新聞部_主播組", table: "亞衛_新聞部_主播組",
+      widths: [16.44140625, 11.33203125, 18, 13.33203125, 19.21875, 8.6640625, 12.44140625, 21.77734375, 11.21875, 11.21875, 10.44140625, 30.5546875, 12.77734375, 23.6640625, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 17.109375, 16.6640625, 17.109375, 16.6640625] },
+    { name: "亞衛_新聞部_副總辦公室", table: "亞衛_新聞部_副總辦公室",
+      widths: [10.44140625, 11.77734375, 21.88671875, 11.33203125, 17.33203125, 8.6640625, 18.6640625, 10.44140625, 11.21875, 11.21875, 10.44140625, 30.5546875, 13.5546875, 20.44140625, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 20, 16.6640625, 20, 16.6640625] },
+    { name: "亞衛_新聞部_工程製播中心", table: "亞衛_新聞部_工程製播中心",
+      widths: [13.77734375, 12.88671875, 23.88671875, 11.33203125, 24.109375, 8.6640625, 31.109375, 17.88671875, 11.21875, 11.21875, 10.44140625, 30.5546875, 29, 48.77734375, 80.88671875, 8.6640625, 30.21875, 23.6640625, 16.44140625, 10.44140625, 25.88671875, 18.44140625, 16.6640625, 17.109375, 16.6640625] },
+    { name: "亞衛_新聞部_新媒體中心_影音內容組", table: "亞衛_新聞部_新媒體中心_影音內容組",
+      widths: [13.77734375, 11.33203125, 32.5546875, 11.33203125, 17.5546875, 8.6640625, 15.5546875, 15.21875, 11.21875, 11.21875, 10.44140625, 10.44140625, 21.88671875, 44.21875, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 18.44140625, 16.6640625, 17.109375, 16.6640625] },
+    { name: "亞衛_新聞部_財經台", table: "亞衛_新聞部_財經台",
+      widths: [10.44140625, 11.33203125, 18, 13.33203125, 24.33203125, 13.6640625, 19.44140625, 17.88671875, 11.21875, 11.21875, 10.44140625, 30.5546875, 19.44140625, 20.44140625, 80.88671875, 8.6640625, 24.109375, 23.6640625, 16.44140625, 10.44140625, 6.88671875, 17.109375, 16.6640625, 17.109375, 16.6640625] },
+    { name: "亞衛_節目部_外景組", table: "亞衛_節目部_外景組",
+      widths: [13.77734375, 11.33203125, 18, 11.33203125, 19.21875, 8.6640625, 19.44140625, 15.21875, 11.21875, 11.21875, 10.44140625, 30.5546875, 13.88671875, 43.109375, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 16, 16.6640625, 16.21875, 16.6640625] },
+    { name: "亞衛_節目部_頻道編播中心", table: "亞衛_節目部_頻道編播中心",
+      widths: [13.77734375, 11.33203125, 23.88671875, 13.33203125, 25.109375, 11.77734375, 19.44140625, 15.21875, 11.21875, 11.21875, 10.44140625, 30.5546875, 12.77734375, 20.44140625, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 17.44140625, 16.6640625, 19.88671875, 16.6640625] },
+    { name: "亞衛_董事長辦公室", table: "亞衛_董事長辦公室",
+      widths: [10.44140625, 11.77734375, 17.21875, 13.33203125, 17.33203125, 13.33203125, 18.33203125, 10.5546875, 11.21875, 11.21875, 10.44140625, 6.88671875, 12.109375, 20.44140625, 80.88671875, 8.6640625, 24.109375, 22.5546875, 14.44140625, 10.44140625, 6.88671875, 16, 16.6640625, 16.21875, 16.6640625] },
+    { name: "亞衛_行政處_人資", table: "亞衛_行政處_人資",
+      widths: [10.44140625, 11.33203125, 16.109375, 17.21875, 11.44140625, 8.6640625, 19.44140625, 10.44140625, 11.21875, 11.21875, 10.44140625, 30.5546875, 19.44140625, 20.44140625, 80.88671875, 8.6640625, 24.109375, 22.5546875, 14.44140625, 10.44140625, 6.88671875, 17.88671875, 16.6640625, 16.21875, 16.6640625] },
+    { name: "亞衛_行政處_管理部", table: "亞衛_行政處_管理部",
+      widths: [10.44140625, 11.33203125, 18, 13.33203125, 30, 16.44140625, 31.109375, 15.21875, 11.21875, 11.21875, 10.44140625, 30.5546875, 19.44140625, 46.88671875, 80.88671875, 8.6640625, 29.21875, 23.6640625, 16.44140625, 10.44140625, 6.88671875, 22.33203125, 16.6640625, 22.33203125, 16.6640625] },
+    { name: "亞衛_行政處_財務", table: "亞衛_行政處_財務",
+      widths: [10.44140625, 11.33203125, 16.109375, 13.77734375, 11.44140625, 8.6640625, 19.44140625, 10.44140625, 11.21875, 11.21875, 10.44140625, 6.88671875, 22.6640625, 24.77734375, 80.88671875, 8.6640625, 24.109375, 23.6640625, 16.44140625, 10.44140625, 6.88671875, 17.88671875, 16.6640625, 16.21875, 16.6640625] },
+    { name: "亞衛_行政處_資訊部", table: "亞衛_行政處_資訊部",
+      widths: [13.77734375, 11.33203125, 18, 11.33203125, 32, 8.6640625, 33, 15.21875, 11.21875, 11.21875, 10.44140625, 15.6640625, 27.33203125, 73.6640625, 80.88671875, 8.6640625, 37.77734375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 25.21875, 16.6640625, 18.33203125, 16.6640625] },
+    { name: "亞衛_新聞部_副總監辦公室", table: "亞衛_新聞部_副總監辦公室",
+      widths: [10.44140625, 11.33203125, 23.88671875, 13.33203125, 19.21875, 8.6640625, 19.44140625, 10.44140625, 11.21875, 11.21875, 10.44140625, 30.5546875, 12.77734375, 20.44140625, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 15.109375, 16.6640625, 17.109375, 16.6640625] },
+    { name: "亞衛_新聞部_新媒體_視創製作組", table: "亞衛_新聞部_新媒體_視創製作組",
+      widths: [13.77734375, 11.33203125, 28.6640625, 11.33203125, 21.21875, 8.6640625, 18.6640625, 17.88671875, 11.21875, 11.21875, 10.44140625, 9.88671875, 10.5546875, 20.44140625, 80.88671875, 8.6640625, 24.109375, 23.6640625, 14.44140625, 10.44140625, 6.88671875, 16, 16.6640625, 17.109375, 16.6640625] },
   ];
   function xmlEsc(s) {
     return String(s == null ? "" : s)
@@ -4433,16 +4474,18 @@ window.TEMPLATE_DOCX_BASE64 =
      原始格式維持原本依部門與單位分頁。 */
   function assetExportGroups(rows, format) {
     var sheets = XLSX_SHEETS.map(function (s) {
-      return { name: s.name, table: s.table, rows: [], lastRow: 2 };
+      return { name: s.name, table: s.table, widths: s.widths,
+        rows: [], lastRow: 2 };
     });
-    var other = { name: "其他", table: "亞衛_其他", rows: [], lastRow: 2 };
+    var other = { name: "其他", table: "亞衛_其他", widths: null,
+      rows: [], lastRow: 2 };
     rows.forEach(function (r) {
       var idx = xlsxSheetIndex(r.dept);
       (idx >= 0 ? sheets[idx] : other).rows.push(r);
     });
     if (other.rows.length) sheets.push(other);
     if (format === "master") {
-      sheets.unshift({ name: "資產總表", table: "資產總表",
+      sheets.unshift({ name: "資產總表", table: "資產總表", widths: null,
         rows: rows.slice(), lastRow: 2 });
     }
     return sheets;
@@ -4464,17 +4507,22 @@ window.TEMPLATE_DOCX_BASE64 =
     while (n > 0) { var m = (n - 1) % 26; out = String.fromCharCode(65 + m) + out; n = Math.floor((n - 1) / 26); }
     return out;
   }
-  /* 總表格式儲存格樣式（比照公司資產總表原檔）：
-     標題列白底、微軟正黑體 12pt 粗體黑字、水平與垂直置中，
-     框線左／右／下 thin、上框線無；資料列白底、微軟正黑體 12pt、
-     四邊 thin 框線、垂直置中。數字格式多數欄文字格式（@，保前導零），
-     本位幣 #,##0_);[Red](#,##0) 並以數字寫入，取得日期 General。 */
+  /* 白底儲存格樣式（總表格式第 1 頁「資產總表」與原始格式共用，
+     比照公司資產總表原檔第 1 頁）：標題列白底、微軟正黑體 12pt 粗體
+     黑字（供應廠商標題 14pt）、水平與垂直置中，框線左／右／下 thin、
+     上框線無；資料列白底、微軟正黑體 12pt、四邊 thin 框線、垂直置中。
+     數字格式多數欄文字格式（@，保前導零），本位幣 #,##0_);[Red](#,##0)
+     並以數字寫入，取得日期 General。
+     總表格式部門分頁不用這套樣式：儲存格不寫 s 屬性（預設字型即
+     微軟正黑體 12pt 不粗體、無填滿、無框線），綠底由 TableStyleMedium7
+     表格樣式渲染，跟公司原檔部門分頁一樣。 */
   var MASTER_LEFT_KEYS = { serialNo: 1, supplier: 1, acquireDate: 1,
     purchaseNo: 1, paymentNo: 1, note: 1 };
   function masterHeaderStyleId(key) {
     if (key === "spec") return 2;       /* 詳細規格標題自動換行 */
     if (key === "amount") return 3;
     if (key === "acquireDate") return 4;
+    if (key === "supplier") return 10;  /* 供應廠商標題 14pt（同原檔第 1 頁） */
     return 1;
   }
   function masterDataStyleId(key) {
@@ -4487,10 +4535,13 @@ window.TEMPLATE_DOCX_BASE64 =
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
       '<numFmts count="1"><numFmt numFmtId="176" formatCode="#,##0_);[Red](#,##0)"/></numFmts>' +
-      '<fonts count="3">' +
+      '<fonts count="4">' +
+      /* 0 預設（部門分頁儲存格不寫樣式時用這個：微軟正黑體 12pt 不粗體） */
       '<font><sz val="12"/><color rgb="FF000000"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font>' +
       '<font><b/><sz val="12"/><color rgb="FF000000"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font>' +
-      '<font><sz val="9"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font></fonts>' +
+      '<font><sz val="9"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font>' +
+      /* 3 供應廠商標題 14pt 粗體（總表第 1 頁） */
+      '<font><b/><sz val="14"/><color rgb="FF000000"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font></fonts>' +
       '<fills count="3"><fill><patternFill patternType="none"/></fill>' +
       '<fill><patternFill patternType="gray125"/></fill>' +
       '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/><bgColor rgb="FFF2F2F2"/></patternFill></fill></fills>' +
@@ -4500,7 +4551,7 @@ window.TEMPLATE_DOCX_BASE64 =
       '<border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border>' +
       '</borders>' +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="10">' +
+      '<cellXfs count="11">' +
       /* 0 一般 */ '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
       /* 1 標題（文字格式、置中、縮小字型以符合欄寬） */
       '<xf numFmtId="49" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf>' +
@@ -4520,26 +4571,10 @@ window.TEMPLATE_DOCX_BASE64 =
       '<xf numFmtId="176" fontId="0" fillId="2" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf>' +
       /* 9 資料（取得日期，General、靠左） */
       '<xf numFmtId="0" fontId="0" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" shrinkToFit="1"/></xf>' +
+      /* 10 標題（供應廠商，14pt 粗體、白底、框線左／右／下 thin） */
+      '<xf numFmtId="49" fontId="3" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf>' +
       '</cellXfs>' +
       '<cellStyles count="1"><cellStyle name="一般" xfId="0" builtinId="0"/></cellStyles>' +
-      '</styleSheet>';
-  }
-  /* 原始格式樣式：維持原本匯出的格式（TableStyleMedium7 表格） */
-  function originalStylesXml() {
-    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
-      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-      '<fonts count="2">' +
-      '<font><sz val="12"/><color rgb="FF000000"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font>' +
-      '<font><sz val="9"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font></fonts>' +
-      '<fills count="2"><fill><patternFill patternType="none"/></fill>' +
-      '<fill><patternFill patternType="gray125"/></fill></fills>' +
-      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
-      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>' +
-      '<cellStyles count="1"><cellStyle name="一般" xfId="0" builtinId="0"/></cellStyles>' +
-      '<dxfs count="12">' +
-      new Array(13).join('<dxf><numFmt numFmtId="0" formatCode="General"/></dxf>') + '</dxfs>' +
-      '<tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>' +
       '</styleSheet>';
   }
   /* 匯出 Excel：format 為 master（總表格式）或 original（原始格式），
@@ -4556,22 +4591,43 @@ window.TEMPLATE_DOCX_BASE64 =
     if (!keys.length) throw new Error("請至少勾選一個要匯出的分類欄位");
     var headers = keys.map(function (k) { return ASSET_COLUMN_BY_KEY[k].label; });
     var lastLetter = xlsxColLetter(keys.length);
-    var colsXml = "<cols>" + keys.map(function (k, i) {
-      var c = ASSET_COLUMN_BY_KEY[k];
-      var width = isMaster && ASSET_MASTER_WIDTHS[k] !== undefined
-        ? ASSET_MASTER_WIDTHS[k] : c.width;
-      /* 總表原檔第 9 欄（在職/離職）之後是群組欄位；原始格式廠牌／型號群組 */
-      var outline = "";
-      if (isMaster) {
-        var masterIdx = ASSET_MASTER_KEYS.indexOf(k);
-        if (masterIdx >= 8) outline = ' outlineLevel="1"';
-      } else if (k === "brand" || k === "model") {
-        outline = ' outlineLevel="1"';
-      }
-      return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + width +
-        '" customWidth="1"' + outline + "/>";
-    }).join("") + "</cols>";
     var sheets = assetExportGroups(rows, format);
+    /* 每個分頁自己的欄寬：總表格式第 1 頁照總表原檔 21 欄欄寬，
+       部門分頁照原檔該部門分頁自己的欄寬（sheet.widths）；
+       原始格式維持原本欄寬。可編輯／新增欄位在部門分頁有原檔欄寬的
+       用原檔寬，沒有的用欄位目錄寬。 */
+    function colsXmlFor(sheet, si) {
+      var isMasterFirst = isMaster && si === 0;
+      var isDeptTable = isMaster && si > 0;
+      return "<cols>" + keys.map(function (k, i) {
+        var c = ASSET_COLUMN_BY_KEY[k];
+        var width = c.width;
+        if (isMasterFirst && ASSET_MASTER_WIDTHS[k] !== undefined) {
+          width = ASSET_MASTER_WIDTHS[k];
+        } else if (isDeptTable && sheet.widths) {
+          var deptIdx = ASSET_DEPT_WIDTH_KEYS.indexOf(k);
+          if (deptIdx >= 0 && sheet.widths[deptIdx] !== undefined) {
+            width = sheet.widths[deptIdx];
+          }
+        }
+        /* 群組欄位：總表第 1 頁第 9 欄（在職/離職）之後群組；
+           部門分頁原檔第 9～20 欄（在職/離職～請款單號）群組，
+           備註與可編輯／新增欄位不群組（展開顯示，不隱藏勾選的欄位）；
+           原始格式廠牌／型號群組，維持不變 */
+        var outline = "";
+        if (isMaster) {
+          var masterIdx = ASSET_MASTER_KEYS.indexOf(k);
+          if (isMasterFirst ? masterIdx >= 8
+              : masterIdx >= 8 && masterIdx <= 19) {
+            outline = ' outlineLevel="1"';
+          }
+        } else if (k === "brand" || k === "model") {
+          outline = ' outlineLevel="1"';
+        }
+        return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + width +
+          '" customWidth="1"' + outline + "/>";
+      }).join("") + "</cols>";
+    }
     /* 開檔先停的分頁：總表格式停在第 1 頁「資產總表」，
        原始格式停在工程製播中心（跟原本一樣） */
     var activeSheet = 0;
@@ -4593,12 +4649,20 @@ window.TEMPLATE_DOCX_BASE64 =
     }
     var sheetXmls = [], tableXmls = [];
     sheets.forEach(function (sheet, si) {
+      /* 總表格式分開處理：第 1 頁「資產總表」白底，部門分頁綠色底表格；
+         原始格式全部維持原本白底樣式 */
+      var isMasterFirst = isMaster && si === 0;
+      var isDeptTable = isMaster && si > 0;
       var grid = [headers].concat(sheet.rows.map(function (r) {
         return assetExportRow(r, keys);
       }));
-      /* 原始格式沒有資產的分頁只放欄位標題（表格範圍保留一列空白，
-         Excel 表格才不會壞掉）；總表格式沒有表格包裝，只放標題列 */
-      var lastRow = isMaster ? grid.length : Math.max(2, grid.length);
+      /* 部門分頁沒有資產時，表格至少留一列空白資料列（Excel 表格
+         不能只有標題列）；其他分頁沒有資產只放欄位標題。
+         AutoFilter 範圍＝標題列＋全部資料列 */
+      if (isDeptTable && grid.length < 2) {
+        grid.push(keys.map(function () { return ""; }));
+      }
+      var lastRow = grid.length;
       sheet.lastRow = lastRow;
       var ref = "A1:" + lastLetter + lastRow;
       var sheetRows = grid.map(function (row, ri) {
@@ -4607,78 +4671,82 @@ window.TEMPLATE_DOCX_BASE64 =
           var key = keys[ci];
           var text = value == null ? "" : String(value);
           var cellRef = xlsxColLetter(ci + 1) + (ri + 1);
-          if (!isMaster) {
-            if (!text) return;
-            cells += '<c r="' + cellRef + '" t="s"><v>' + sharedId(text) + "</v></c>";
-            return;
-          }
-          /* 總表格式：每格都寫樣式（白底、框線），空值也保留格子 */
-          var styleId = ri === 0 ? masterHeaderStyleId(key) : masterDataStyleId(key);
+          /* 白底分頁每格都寫樣式（白底、框線），空值也保留格子；
+             部門分頁儲存格不寫 s 屬性：不寫填滿、不寫框線，標題不粗體、
+             微軟正黑體 12pt（預設字型），綠底由 TableStyleMedium7 渲染，
+             不用色號假裝綠色去寫儲存格填滿 */
+          var styleAttr = isDeptTable ? ""
+            : ' s="' + (ri === 0 ? masterHeaderStyleId(key)
+                : masterDataStyleId(key)) + '"';
           if (!text) {
-            cells += '<c r="' + cellRef + '" s="' + styleId + '"/>';
+            cells += '<c r="' + cellRef + '"' + styleAttr + '/>';
             return;
           }
           if (ri > 0 && key === "amount") {
             var num = Number(text.replace(/,/g, ""));
             if (isFinite(num)) {
-              cells += '<c r="' + cellRef + '" s="' + styleId + '"><v>' + num + "</v></c>";
+              cells += '<c r="' + cellRef + '"' + styleAttr + '><v>' + num + "</v></c>";
               return;
             }
           }
-          cells += '<c r="' + cellRef + '" s="' + styleId + '" t="s"><v>' +
+          cells += '<c r="' + cellRef + '"' + styleAttr + ' t="s"><v>' +
             sharedId(text) + "</v></c>";
         });
-        /* 總表格式列高：標題列與資料列都是 30pt（同原檔） */
-        var rowAttrs = isMaster ? ' ht="30" customHeight="1"' : "";
+        /* 列高：只有總表第 1 頁標題列與資料列 30pt（同原檔）；
+           部門分頁用預設列高 15.75pt，不寫自訂列高 */
+        var rowAttrs = isMasterFirst ? ' ht="30" customHeight="1"' : "";
         return '<row r="' + (ri + 1) + '" spans="1:' + keys.length + '"' +
           rowAttrs + ">" + cells + "</row>";
       }).join("");
-      if (!isMaster && grid.length < 2) {
-        sheetRows += '<row r="2" spans="1:' + keys.length + '"></row>';
-      }
-      var sheetPr = isMaster && si === 0
+      var sheetPr = isMasterFirst
         ? '<sheetPr><tabColor rgb="FFFFFF00"/><pageSetUpPr fitToPage="1"/></sheetPr>'
         : "";
-      var sheetView = isMaster
+      /* 凍結：只有總表第 1 頁凍結 A2；部門分頁不凍結（同原檔） */
+      var sheetView = isMasterFirst
         ? '<sheetViews><sheetView' + (si === activeSheet ? ' tabSelected="1"' : "") +
           ' zoomScale="60" zoomScaleNormal="60" workbookViewId="0">' +
           '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' +
           '<selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews>'
         : '<sheetViews><sheetView' + (si === activeSheet ? ' tabSelected="1"' : "") +
           ' workbookViewId="0"><selection activeCell="A1" sqref="A1"/></sheetView></sheetViews>';
-      var sheetFormatPr = isMaster
+      var sheetFormatPr = isMasterFirst
         ? '<sheetFormatPr defaultColWidth="9.77734375" defaultRowHeight="18.75" outlineLevelCol="1"/>'
         : '<sheetFormatPr defaultRowHeight="15.75" outlineLevelCol="1"/>';
+      /* 部門分頁表格定義：TableStyleMedium7、showRowStripes=1，
+         AutoFilter 在表格定義裡（同原檔），工作表不再重複寫 autoFilter；
+         第 1 頁不套任何表格樣式名稱，只有工作表 AutoFilter */
+      tableXmls.push(isDeptTable
+        ? '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+          '<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"' +
+          ' id="' + (si + 1) + '" name="' + xmlEsc(sheet.table) +
+          '" displayName="' + xmlEsc(sheet.table) + '" ref="' + ref +
+          '" totalsRowShown="0">' +
+          '<autoFilter ref="' + ref + '"/>' +
+          '<tableColumns count="' + keys.length + '">' +
+          headers.map(function (h, ci) {
+            return '<tableColumn id="' + (ci + 1) + '" name="' +
+              xmlEsc(h) + '"/>';
+          }).join("") + '</tableColumns>' +
+          '<tableStyleInfo name="TableStyleMedium7" showFirstColumn="0"' +
+          ' showLastColumn="0" showRowStripes="1" showColumnStripes="0"/>' +
+          '</table>'
+        : null);
       sheetXmls.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"' +
         ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
         sheetPr +
         '<dimension ref="' + ref + '"/>' +
-        sheetView + sheetFormatPr + colsXml +
+        sheetView + sheetFormatPr + colsXmlFor(sheet, si) +
         "<sheetData>" + sheetRows + "</sheetData>" +
-        '<phoneticPr fontId="' + (isMaster ? 2 : 1) + '" type="noConversion"/>' +
+        /* 篩選箭頭：範圍涵蓋標題列與全部資料列（autoFilter 依 schema
+           順序放在 sheetData 之後、phoneticPr 之前）；
+           部門分頁的篩選箭頭由表格定義的 autoFilter 提供 */
+        (isDeptTable ? "" : '<autoFilter ref="' + ref + '"/>') +
+        '<phoneticPr fontId="2" type="noConversion"/>' +
         '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>' +
-        (isMaster ? "" : '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>') +
+        (isDeptTable
+          ? '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>' : "") +
         '</worksheet>');
-      if (!isMaster) {
-        var usedColIds = {};
-        tableXmls.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
-          '<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="' + (si + 1) +
-          '" name="' + xmlEsc(sheet.table) + '" displayName="' + xmlEsc(sheet.table) +
-          '" ref="' + ref + '" totalsRowShown="0">' +
-          '<autoFilter ref="' + ref + '"/><tableColumns count="' + keys.length + '">' +
-          keys.map(function (k, i) {
-            var c = ASSET_COLUMN_BY_KEY[k];
-            var colId = c.origId !== null && c.origId !== undefined ? c.origId : i + 1;
-            while (usedColIds[colId]) colId++;
-            usedColIds[colId] = 1;
-            return '<tableColumn id="' + colId + '" name="' + xmlEsc(c.label) + '"' +
-              (c.origDxf === null || c.origDxf === undefined
-                ? "" : ' dataDxfId="' + c.origDxf + '"') + "/>";
-          }).join("") + "</tableColumns>" +
-          '<tableStyleInfo name="TableStyleMedium7" showFirstColumn="0" showLastColumn="0"' +
-          ' showRowStripes="1" showColumnStripes="0"/></table>');
-      }
     });
     var sharedStrings = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' + stringCells +
@@ -4686,7 +4754,7 @@ window.TEMPLATE_DOCX_BASE64 =
       shared.map(function (s) {
         return '<si><t xml:space="preserve">' + xmlEsc(s) + "</t></si>";
       }).join("") + "</sst>";
-    var styles = isMaster ? masterStylesXml() : originalStylesXml();
+    var styles = masterStylesXml();
     var workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"' +
       ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
@@ -4698,10 +4766,6 @@ window.TEMPLATE_DOCX_BASE64 =
         return '<sheet name="' + xmlEsc(sheet.name) + '" sheetId="' + (si + 1) +
           '" r:id="rId' + (si + 1) + '"/>';
       }).join("") + "</sheets>" +
-      (isMaster ? "" :
-        '<definedNames><definedName name="外部資料_1" localSheetId="' + activeSheet + '" hidden="1">' +
-        xmlEsc(sheets[activeSheet].name) + "!$A$1:$" + lastLetter + "$" + sheets[activeSheet].lastRow +
-        "</definedName></definedNames>") +
       '<calcPr calcId="191029"/></workbook>';
     var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
@@ -4713,10 +4777,14 @@ window.TEMPLATE_DOCX_BASE64 =
       '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>' +
       sheets.map(function (sheet, si) {
         return '<Override PartName="/xl/worksheets/sheet' + (si + 1) +
-          '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
-          (isMaster ? "" :
-            '<Override PartName="/xl/tables/table' + (si + 1) +
-            '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>');
+          '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+      }).join("") +
+      /* 總表格式部門分頁的表格定義（TableStyleMedium7 綠色底） */
+      sheets.map(function (sheet, si) {
+        return tableXmls[si]
+          ? '<Override PartName="/xl/tables/table' + (si + 1) +
+            '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>'
+          : "";
       }).join("") + "</Types>";
     var workbookRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
@@ -4740,13 +4808,13 @@ window.TEMPLATE_DOCX_BASE64 =
     files["xl/_rels/workbook.xml.rels"] = strToU8(workbookRels);
     sheets.forEach(function (sheet, si) {
       files["xl/worksheets/sheet" + (si + 1) + ".xml"] = strToU8(sheetXmls[si]);
-      if (!isMaster) {
+      if (tableXmls[si]) {
+        files["xl/tables/table" + (si + 1) + ".xml"] = strToU8(tableXmls[si]);
         files["xl/worksheets/_rels/sheet" + (si + 1) + ".xml.rels"] = strToU8(
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
           '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
           '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table' +
           (si + 1) + '.xml"/></Relationships>');
-        files["xl/tables/table" + (si + 1) + ".xml"] = strToU8(tableXmls[si]);
       }
     });
     files["xl/styles.xml"] = strToU8(styles);
@@ -7236,8 +7304,8 @@ window.TEMPLATE_DOCX_BASE64 =
         }).join("") + "</div>" +
         '<p class="small dim" style="margin:0 0 10px">' +
         (p.format === "master"
-          ? "總表格式跟公司資產總表原檔一樣：21 欄順序與名稱相同、白底標題列（不是綠色底），預設勾選這 21 欄；可編輯／新增欄位勾選後加在最後面。"
-          : "原始格式預設勾選基本 11 欄；可編輯／新增欄位勾選後加在最後面。") +
+          ? "總表格式跟公司資產總表原檔一樣：21 欄順序與名稱相同，第 1 頁「資產總表」白底、後面各部門分頁綠色底，每個分頁標題列都有篩選箭頭，預設勾選這 21 欄；可編輯／新增欄位勾選後加在最後面。"
+          : "原始格式預設勾選基本 11 欄，白底標題列、每個分頁標題列都有篩選箭頭；可編輯／新增欄位勾選後加在最後面。") +
         "</p>" +
         columnPickerHtml(p.format, "匯出欄位（" + fmt.label + "）", fmt.keys, exportKeys) +
         '<div class="preview-tabs" role="tablist" aria-label="部門分頁" style="margin-top:14px">' +
