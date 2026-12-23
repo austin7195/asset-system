@@ -5230,7 +5230,9 @@ window.TEMPLATE_DOCX_BASE64 =
       isViewer() ? "檢視者權限：只能搜尋與檢視資產，不能編輯、新增、勾選申請或匯出"
         : "搜尋、篩選與勾選資產，勾選後可申請移轉／報廢",
       canEdit()
-        ? '<button type="button" class="btn btn-ghost" data-act="export-assets-xlsx" aria-label="匯出 Excel" title="匯出亞衛資產清冊總表：先預覽目前篩選結果（依部門與單位分頁），確認後再匯出">' +
+        ? '<button type="button" class="btn btn-primary" data-act="export-assets-full" aria-label="匯出完整總表" title="匯出完整總表：全部資產、所有部門一次匯出，不受目前篩選條件、搜尋關鍵字、勾選狀態或分頁影響；先預覽，確認後再匯出">' +
+          icon("download", 18) + "匯出完整總表</button>" +
+          '<button type="button" class="btn btn-ghost" data-act="export-assets-xlsx" aria-label="匯出 Excel" title="匯出亞衛資產清冊總表：先預覽目前篩選結果（依部門與單位分頁），確認後再匯出；預覽裡也可改選完整總表">' +
           icon("download", 18) + "匯出 Excel</button>" +
           '<button type="button" class="btn btn-ghost" data-act="toggle-add">' + icon("plus", 18) + (a.showAdd ? "收起新增" : "新增資產") + "</button>"
         : "");
@@ -6699,10 +6701,27 @@ window.TEMPLATE_DOCX_BASE64 =
       var exportHeaders = exportKeys.map(function (k) {
         return H.assetColumnByKey[k].label;
       });
-      title = "匯出預覽 — 亞衛資產清冊總表（Excel）";
-      sub = "檔名：" + p.filename + " · 目前篩選結果共 " + p.rows.length + " 筆，依部門與單位分 " +
-        p.groups.length + " 個分頁。這是預覽，尚未匯出；選好格式與要匯出的分類，確認後再按「確認匯出」。";
-      body = '<div class="preview-tabs" role="group" aria-label="匯出格式">' +
+      var isFull = p.scope === "full";
+      title = isFull ? "匯出預覽 — 亞衛資產完整總表（Excel）"
+        : "匯出預覽 — 亞衛資產清冊總表（Excel）";
+      sub = "檔名：" + p.filename + " · " +
+        (isFull
+          ? "完整總表共 " + p.rows.length + " 筆，包含所有部門的全部資產，依部門與單位分 " +
+            p.groups.length + " 個分頁，不受目前篩選條件、搜尋關鍵字、勾選狀態或分頁影響。"
+          : "目前篩選結果共 " + p.rows.length + " 筆，依部門與單位分 " +
+            p.groups.length + " 個分頁。") +
+        "這是預覽，尚未匯出；選好匯出範圍、格式與要匯出的分類，確認後再按「確認匯出」。";
+      body = '<p class="small" style="margin:0 0 8px"><strong>匯出範圍</strong></p>' +
+        '<div class="preview-tabs" role="group" aria-label="匯出範圍">' +
+        [["full", "完整總表（全部資產）", p.fullTotal],
+         ["filtered", "目前篩選結果", p.filteredTotal]].map(function (o) {
+          return '<button type="button" id="preview-scope-' + o[0] + '" class="preview-tab' +
+            (p.scope === o[0] ? " active" : "") + '" data-act="preview-scope" data-scope="' +
+            o[0] + '" aria-pressed="' + (p.scope === o[0]) + '">' + esc(o[1]) +
+            ' <span class="cnt">' + o[2] + " 筆</span></button>";
+        }).join("") + "</div>" +
+        '<p class="small" style="margin:0 0 8px"><strong>匯出格式</strong></p>' +
+        '<div class="preview-tabs" role="group" aria-label="匯出格式">' +
         ["master", "original"].map(function (f) {
           return '<button type="button" class="preview-tab' +
             (p.format === f ? " active" : "") + '" data-act="preview-format" data-format="' +
@@ -6761,9 +6780,37 @@ window.TEMPLATE_DOCX_BASE64 =
       (p.kind === "assets" && !columnPrefs[p.format].length ? " disabled" : "") + ">" +
       icon("download", 18) + "確認匯出</button></div></div></div>";
   }
-  function exportFilename(format) {
-    return (format === "master" ? "亞衛資產總表_" : "亞衛資產清冊總表_") +
-      H.rocToday().replace(/\//g, "") + ".xlsx";
+  function exportFilename(format, scope) {
+    var prefix = scope === "full" ? "亞衛資產完整總表_"
+      : format === "master" ? "亞衛資產總表_" : "亞衛資產清冊總表_";
+    return prefix + H.rocToday().replace(/\//g, "") + ".xlsx";
+  }
+  /* 匯出範圍：full＝完整總表（全部資產、所有部門，不帶任何篩選條件，
+     含所有狀態；每次開啟預覽、切換範圍與確認匯出時都重新抓取，
+     之後新增的資產也會一起匯出）；filtered＝目前篩選結果（原本的匯出）。 */
+  function assetExportArgs(scope, pageSize) {
+    if (scope === "full") {
+      return { query: "", floor: "", userName: "", status: "", page: 1, pageSize: pageSize };
+    }
+    return { query: S.assets.query, floor: S.assets.floor,
+      userName: S.assets.userName, status: S.assets.status, page: 1, pageSize: pageSize };
+  }
+  function fetchAssetExportRows(scope) {
+    return call("listAssets", assetExportArgs(scope, 100000)).rows;
+  }
+  function applyAssetExportScope(p, scope) {
+    var prevSheetName = p.groups && p.groups[p.sheetIdx] ? p.groups[p.sheetIdx].name : "";
+    p.scope = scope;
+    p.rows = fetchAssetExportRows(scope);
+    p.groups = H.assetExportGroups(p.rows);
+    p.fullTotal = call("listAssets", assetExportArgs("full", 1)).total;
+    p.filteredTotal = call("listAssets", assetExportArgs("filtered", 1)).total;
+    var idx = p.groups.findIndex(function (g) { return g.name === prevSheetName; });
+    if (idx < 0) {
+      idx = p.groups.findIndex(function (g) { return g.name === "亞衛_新聞部_工程製播中心"; });
+    }
+    p.sheetIdx = idx >= 0 ? idx : 0;
+    p.filename = exportFilename(p.format, scope);
   }
   function openExportPreview(preview) {
     S.preview = preview;
@@ -9640,20 +9687,31 @@ window.TEMPLATE_DOCX_BASE64 =
         function (m) { S.inv.reviewNotice = m; });
     }
     else if (act === "logs-page") { S.logs.page = Math.max(1, Number(el.dataset.page)); render(); }
-    else if (act === "export-assets-xlsx") {
-      /* 先預覽，確認後才匯出。匯出範圍＝目前篩選後的全部資產（不限目前頁面），無篩選時為全部清冊 */
+    else if (act === "export-assets-xlsx" || act === "export-assets-full") {
+      /* 先預覽，確認後才匯出。完整總表＝全部資產、所有部門（不帶篩選條件）；
+         匯出 Excel＝目前篩選後的全部資產（不限目前頁面），預覽裡可互換範圍 */
+      var exportScope = act === "export-assets-full" ? "full" : "filtered";
       tryCall(function () {
-        return call("listAssets", { query: S.assets.query, floor: S.assets.floor,
-          userName: S.assets.userName, status: S.assets.status, page: 1, pageSize: 100000 });
-      }, function (res) {
-        var groups = H.assetExportGroups(res.rows);
-        var sheetIdx = groups.findIndex(function (g) { return g.name === "亞衛_新聞部_工程製播中心"; });
-        S.preview = { kind: "assets", rows: res.rows, groups: groups,
-          format: columnPrefs.format,
-          sheetIdx: sheetIdx >= 0 ? sheetIdx : 0,
-          filename: exportFilename(columnPrefs.format) };
+        var preview = { kind: "assets", format: columnPrefs.format, sheetIdx: 0 };
+        applyAssetExportScope(preview, exportScope);
+        return preview;
+      }, function (preview) {
+        S.preview = preview;
         S.focusId = "preview-confirm";
       }, function (m) { S.assets.notice = m; });
+    }
+    else if (act === "preview-scope") {
+      if (S.preview && S.preview.kind === "assets") {
+        var scope = el.dataset.scope === "full" ? "full" : "filtered";
+        try {
+          applyAssetExportScope(S.preview, scope);
+          S.preview.error = "";
+        } catch (eScope) {
+          S.preview.error = "切換匯出範圍失敗：" + (eScope.message || String(eScope));
+        }
+        S.focusId = "preview-scope-" + scope;
+        render();
+      }
     }
     else if (act === "export-logs") {
       /* 先預覽，確認後才匯出 */
@@ -9679,7 +9737,7 @@ window.TEMPLATE_DOCX_BASE64 =
         S.preview.format = el.dataset.format === "master" ? "master" : "original";
         columnPrefs.format = S.preview.format;
         saveColumnPrefs();
-        S.preview.filename = exportFilename(S.preview.format);
+        S.preview.filename = exportFilename(S.preview.format, S.preview.scope);
         render();
       }
     }
@@ -9701,10 +9759,16 @@ window.TEMPLATE_DOCX_BASE64 =
           if (!columnPrefs[p.format].length) {
             throw new Error("請至少勾選一個要匯出的分類欄位");
           }
-          H.downloadBlob(H.buildAssetXlsx(p.rows, p.format, columnPrefs[p.format]), p.filename);
-          S.assets.notice = "已匯出 Excel（" + H.assetExportFormats[p.format].label +
-            "，勾選 " + columnPrefs[p.format].length + " 欄）：目前篩選結果共 " + p.rows.length +
-            " 筆，依部門與單位分頁，只顯示勾選的分類。";
+          /* 完整總表確認匯出時再重新抓一次全部資產，之後新增的資產也包含在內 */
+          var exportRows = p.scope === "full" ? fetchAssetExportRows("full") : p.rows;
+          H.downloadBlob(H.buildAssetXlsx(exportRows, p.format, columnPrefs[p.format]), p.filename);
+          S.assets.notice = p.scope === "full"
+            ? "已匯出完整總表 Excel（" + H.assetExportFormats[p.format].label +
+              "，勾選 " + columnPrefs[p.format].length + " 欄）：全部資產共 " + exportRows.length +
+              " 筆，包含所有部門，依部門與單位分頁，只顯示勾選的分類。"
+            : "已匯出 Excel（" + H.assetExportFormats[p.format].label +
+              "，勾選 " + columnPrefs[p.format].length + " 欄）：目前篩選結果共 " + exportRows.length +
+              " 筆，依部門與單位分頁，只顯示勾選的分類。";
           S.preview = null;
         } catch (e5) { p.error = "匯出失敗：" + (e5.message || String(e5)); }
         render();
