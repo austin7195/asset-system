@@ -275,6 +275,20 @@ textarea.input{min-height:auto;resize:vertical}
 .col-picker-grid label{display:inline-flex;align-items:center;gap:6px;font-size:15.5px;
   cursor:pointer;min-height:32px}
 .col-picker-grid input[type="checkbox"]{width:20px;height:20px;accent-color:var(--accent);flex-shrink:0}
+.col-picker-item{display:inline-flex;align-items:center;gap:6px;min-height:32px}
+.col-picker-item label{min-height:32px}
+.col-editable-badge{font-size:12px;font-weight:700;color:var(--accent);
+  border:1px solid var(--accent);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.col-manage-btn{border:1px solid var(--border-strong);background:#fff;border-radius:8px;
+  padding:3px 9px;font-size:13.5px;color:var(--accent);cursor:pointer;white-space:nowrap}
+.col-manage-btn.danger{color:var(--danger)}
+.col-manage-btn:disabled{opacity:.45;cursor:not-allowed}
+.col-manage-note{margin:10px 0 0}
+.col-add-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.col-add-row .input{flex:1 1 220px;max-width:340px}
+.col-manage-box{margin-top:12px;border:1px solid var(--border-strong);border-radius:10px;
+  padding:12px;background:#fff}
+.col-manage-box .col-add-row{margin-top:8px}
 /* 資產清冊表格：欄位多時橫向捲動，頁面本身不橫向溢出 */
 .asset-table-scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
 .asset-table{border-collapse:collapse;width:100%;font-size:16px}
@@ -1051,6 +1065,74 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
     ASSET_EXTRA_FIELDS.forEach(function (pair) { out[pair[0]] = ""; });
     return out;
   }
+  /* 可編輯欄位：114/10/20盤點、座位編號/分機2、115/11/04盤點可以在
+     資產總覽「顯示欄位」改名稱或移除，使用者新增的欄位（custom_N）也一樣；
+     其他所有欄位固定，不可改名稱、不可移除。欄位定義存在
+     db.assetColumns，隨本機存檔與備份一起保存；改名稱不動資產裡的值
+     （key 不變），移除欄位會一併刪掉所有資產在該欄填的值。 */
+  var EDITABLE_ASSET_COLUMNS = [
+    ["histCheck", "114/10/20盤點"],
+    ["seatExt2", "座位編號/分機2"],
+    ["check115", "115/11/04盤點"],
+  ];
+  var FIXED_ASSET_COLUMN_LABELS = ["員工編號", "資產代碼", "保管部門",
+    "部門總管理人", "保管人", "樓層", "使用地點", "精確位置", "使用人",
+    "名稱", "異動日期", "在職/離職", "列帳/列管", "攤提年限", "廠牌",
+    "型號", "機器序號 或 鑰匙No.", "詳細規格", "本位幣", "供應廠商",
+    "取得日期", "請購單號", "請款單號", "備註", "座位編號/分機",
+    "採購年份", "狀態"];
+  function defaultAssetColumns() {
+    return EDITABLE_ASSET_COLUMNS.map(function (pair) {
+      return { key: pair[0], label: pair[1], builtin: true };
+    });
+  }
+  /* 存檔／備份裡的欄位定義正規化：三個內建欄位照固定順序（被移除的
+     不會自己回來，空陣列代表全部移除），自訂欄位照建立順序；
+     讀不到定義（舊存檔）時用預設三欄。 */
+  function normalizeAssetColumns(raw) {
+    if (!Array.isArray(raw)) return defaultAssetColumns();
+    var out = [], seen = {};
+    EDITABLE_ASSET_COLUMNS.forEach(function (pair) {
+      var hit = raw.find(function (c) { return c && c.key === pair[0]; });
+      if (!hit || seen[pair[0]]) return;
+      seen[pair[0]] = 1;
+      var label = String(hit.label || "").trim();
+      out.push({ key: pair[0], label: label || pair[1], builtin: true });
+    });
+    raw.forEach(function (c) {
+      if (!c || !/^custom_\d+$/.test(String(c.key || "")) || seen[c.key]) return;
+      var label = String(c.label || "").trim();
+      if (!label) return;
+      seen[c.key] = 1;
+      out.push({ key: c.key, label: label, builtin: false });
+    });
+    return out;
+  }
+  function assetColumnsOut() {
+    return db.assetColumns.map(function (c) {
+      return { key: c.key, label: c.label, builtin: !!c.builtin };
+    });
+  }
+  function assetColumnDef(key) {
+    return db.assetColumns.find(function (c) { return c.key === key; }) || null;
+  }
+  function isEditableAssetKey(key) {
+    return EDITABLE_ASSET_COLUMNS.some(function (pair) { return pair[0] === key; });
+  }
+  /* 欄位名稱檢查：不能空白、不能太長、不能跟固定欄位或其他可編輯欄位重名 */
+  function validateAssetColumnLabel(label, exceptKey) {
+    var text = String(label || "").trim();
+    if (!text) throw new Error("請填欄位名稱");
+    if (text.length > 30) throw new Error("欄位名稱太長，請控制在 30 個字以內");
+    if (FIXED_ASSET_COLUMN_LABELS.indexOf(text) >= 0) {
+      throw new Error("「" + text + "」是固定欄位名稱，不能重複使用，請換一個名稱");
+    }
+    var dup = db.assetColumns.find(function (c) {
+      return c.key !== exceptKey && c.label === text;
+    });
+    if (dup) throw new Error("已經有「" + text + "」這個欄位，請換一個名稱");
+    return text;
+  }
   /* 公司資產總表的 24 個單位（保管部門全名，順序同總表單位分頁）。
      部門分支以「亞衛_部門_單位」拆兩層：第一段是部門、其餘是單位
      （例如新聞部／工程製播中心、行政處／管理部）；只有一段的
@@ -1092,6 +1174,7 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
 
   var db = {
     assets: [], departments: [], people: [], titles: [],
+    assetColumns: defaultAssetColumns(),
     tasks: [], taskItems: [], changes: [], changeItems: [], logs: [],
     accounts: [], accountHistory: [],
     backups: [],
@@ -1106,7 +1189,7 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
     intranetSettings: { intranetOnly: true, domain: "", allowedIpRanges: [],
       serverAddress: "", backupTransferPath: "", updatedAt: "", updatedBy: "" },
   };
-  var seq = { asset: 0, dept: 0, person: 0, title: 0, task: 0, taskItem: 0, change: 0, changeItem: 0, log: 0, backup: 0, account: 0, accountHistory: 0 };
+  var seq = { asset: 0, dept: 0, person: 0, title: 0, task: 0, taskItem: 0, change: 0, changeItem: 0, log: 0, backup: 0, account: 0, accountHistory: 0, assetColumn: 0 };
 
   /* ---------------- 帳號申請與三級授權 ----------------
      IT（最高權限）：可使用 IT 後台（備份還原、帳號審核與授權、公司網域／內網設定），
@@ -1251,6 +1334,7 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
   }
   var DB_SCHEMA = [
     ["assets", "資產清冊", ["id", "code", "employeeId", "dept", "custodian", "floor", "location", "locationRaw", "locationPending", "userName", "name", "changeDate", "brand", "model", "note", "histCheck", "deptManager", "employmentStatus", "accountType", "amortYears", "serialNo", "spec", "amount", "supplier", "acquireDate", "purchaseNo", "paymentNo", "seatExt", "seatExt2", "check115", "yearLabel", "status", "pendingChangeId", "source"]],
+    ["assetColumns", "資產欄位設定（可編輯／自訂欄位）", ["key", "label", "builtin"]],
     ["departments", "部門與單位設定", ["id", "name", "parentId", "sort"]],
     ["people", "人員職稱與權限設定", ["id", "employeeId", "name", "title", "dept", "unit", "canEditSettings"]],
     ["titles", "職稱設定", ["id", "name"]],
@@ -1334,7 +1418,9 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
     var needAccounts = !parsed.data || !Array.isArray(parsed.data.accounts) ||
       !Array.isArray(parsed.data.accountHistory);
     var needIntranet = !parsed.data || !parsed.data.intranetSettings;
+    var needAssetColumns = !parsed.data || !Array.isArray(parsed.data.assetColumns);
     if (!needCode && !needTpl && !needAccounts && !needIntranet &&
+        !needAssetColumns &&
         parsed.backupType === "完整系統備份") return;
     if (needCode) arch.appCode = captureAppCode();
     if (needTpl) arch.templates = captureTemplates();
@@ -1345,6 +1431,9 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
     }
     if (needIntranet && parsed.data) {
       parsed.data.intranetSettings = JSON.parse(JSON.stringify(db.intranetSettings));
+    }
+    if (needAssetColumns && parsed.data) {
+      parsed.data.assetColumns = JSON.parse(JSON.stringify(db.assetColumns));
     }
     arch.backupType = "完整系統備份";
     arch.scope = BACKUP_SCOPE.slice();
@@ -1380,7 +1469,8 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
   }
   function makeBackupPayload(kind, createdAt, createdBy) {
     var snapshot = JSON.parse(JSON.stringify({
-      assets: db.assets, departments: db.departments, people: db.people,
+      assets: db.assets, assetColumns: db.assetColumns,
+      departments: db.departments, people: db.people,
       titles: db.titles, tasks: db.tasks, taskItems: db.taskItems,
       changes: db.changes, changeItems: db.changeItems, logs: db.logs,
       accounts: db.accounts, accountHistory: db.accountHistory,
@@ -1885,7 +1975,8 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
   };
   function localSaveData() {
     return {
-      assets: db.assets, departments: db.departments, people: db.people,
+      assets: db.assets, assetColumns: db.assetColumns,
+      departments: db.departments, people: db.people,
       titles: db.titles, tasks: db.tasks, taskItems: db.taskItems,
       changes: db.changes, changeItems: db.changeItems, logs: db.logs,
       accounts: db.accounts, accountHistory: db.accountHistory,
@@ -1959,6 +2050,8 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
         if (typeof a[pair[0]] !== "string") a[pair[0]] = a[pair[0]] == null ? "" : String(a[pair[0]]);
       });
     });
+    /* 可編輯／自訂欄位定義：舊存檔沒有就用預設三欄 */
+    db.assetColumns = normalizeAssetColumns(data.assetColumns);
     db.people = data.people; db.titles = data.titles;
     db.tasks = data.tasks; db.taskItems = data.taskItems;
     db.changes = data.changes; db.changeItems = data.changeItems;
@@ -1990,6 +2083,14 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
         db.intranetSettings.backupTransferPath;
     }
     if (data.seq) seq = data.seq;
+    /* 自訂欄位編號不能撞號 */
+    var maxColumnSeq = db.assetColumns.reduce(function (m, c) {
+      var mm = String(c.key).match(/^custom_(\d+)$/);
+      return mm ? Math.max(m, Number(mm[1])) : m;
+    }, 0);
+    if (!seq.assetColumn || seq.assetColumn < maxColumnSeq) {
+      seq.assetColumn = maxColumnSeq;
+    }
     /* 編號計數器不能小於現有最大 id，避免新資料撞號 */
     [["asset", db.assets], ["dept", db.departments], ["person", db.people],
      ["title", db.titles], ["task", db.tasks], ["taskItem", db.taskItems],
@@ -2011,6 +2112,7 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
     try { window.localStorage.removeItem(LOCAL_SAVE_KEY); } catch (e) { /* 忽略 */ }
     db = {
       assets: [], departments: [], people: [], titles: [],
+      assetColumns: defaultAssetColumns(),
       tasks: [], taskItems: [], changes: [], changeItems: [], logs: [],
       accounts: [], accountHistory: [], backups: [],
       backupSettings: { enabled: true, time: "02:00", keep: 2,
@@ -2021,7 +2123,7 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
     };
     seq = { asset: 0, dept: 0, person: 0, title: 0, task: 0, taskItem: 0,
       change: 0, changeItem: 0, log: 0, backup: 0, account: 0,
-      accountHistory: 0 };
+      accountHistory: 0, assetColumn: 0 };
     seed();
     lastSavedJson = JSON.stringify(localSaveData());
     localSaveState = { hasSave: false, savedAt: "", error: "" };
@@ -2039,7 +2141,7 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
   initData();
 
   function assetToOut(a) {
-    return {
+    var out = {
       id: a.id, code: a.code, employeeId: a.employeeId, dept: a.dept, custodian: a.custodian,
       floor: a.floor, location: a.location, locationRaw: a.locationRaw,
       locationPending: a.locationPending, userName: a.userName, name: a.name,
@@ -2054,6 +2156,11 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
       seatExt: a.seatExt || "", seatExt2: a.seatExt2 || "",
       check115: a.check115 || "",
     };
+    /* 自訂欄位的值一起帶出，顯示／編輯／匯出才讀得到 */
+    db.assetColumns.forEach(function (c) {
+      if (!c.builtin) out[c.key] = a[c.key] == null ? "" : String(a[c.key]);
+    });
+    return out;
   }
   function tasksWithProgress() {
     return db.tasks.slice().sort(function (a, b) { return b.id - a.id; }).map(function (t) {
@@ -2196,6 +2303,7 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
               roleLabel: account ? roleLabel(account.role) : (pendingAccount ? "帳號待審核" : "未申請帳號") };
           }),
         titles: db.titles.slice().sort(function (a, b) { return a.id - b.id; }).map(function (t) { return t.name; }),
+        assetColumns: assetColumnsOut(),
         tasks: tasksWithProgress(),
         recentLogs: db.logs.slice().sort(function (a, b) { return b.id - a.id; }).slice(0, 10)
           .map(function (l) {
@@ -2214,7 +2322,8 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
         if (!q) return true;
         return [a.code, a.name, a.location, a.locationRaw, a.userName, a.brand, a.model,
           a.employeeId, a.dept, a.custodian, a.deptManager, a.serialNo, a.spec,
-          a.supplier, a.purchaseNo, a.paymentNo, a.note, a.seatExt, a.seatExt2]
+          a.supplier, a.purchaseNo, a.paymentNo, a.note, a.seatExt]
+          .concat(db.assetColumns.map(function (c) { return a[c.key] || ""; }))
           .join(" ").toLowerCase().indexOf(q) >= 0;
       });
       var page = args.page || 1, pageSize = args.pageSize || 50;
@@ -2260,8 +2369,16 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
         ["型號", before.model, args.model], ["備註", before.note, args.note],
       ];
       ASSET_EXTRA_FIELDS.forEach(function (pair) {
+        /* 已移除的可編輯欄位不再寫入；還在的用目前欄位名稱記操作紀錄 */
+        if (isEditableAssetKey(pair[0]) && !assetColumnDef(pair[0])) return;
         if (args[pair[0]] !== undefined) {
-          pairs.push([pair[1], before[pair[0]] || "", args[pair[0]]]);
+          var def = assetColumnDef(pair[0]);
+          pairs.push([def ? def.label : pair[1], before[pair[0]] || "", args[pair[0]]]);
+        }
+      });
+      db.assetColumns.forEach(function (c) {
+        if (!c.builtin && args[c.key] !== undefined) {
+          pairs.push([c.label, before[c.key] || "", args[c.key]]);
         }
       });
       var diffs = [];
@@ -2274,7 +2391,11 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
       if (args.changeDate !== undefined) before.changeDate = args.changeDate;
       before.brand = args.brand; before.model = args.model; before.note = args.note;
       ASSET_EXTRA_FIELDS.forEach(function (pair) {
+        if (isEditableAssetKey(pair[0]) && !assetColumnDef(pair[0])) return;
         if (args[pair[0]] !== undefined) before[pair[0]] = args[pair[0]];
+      });
+      db.assetColumns.forEach(function (c) {
+        if (!c.builtin && args[c.key] !== undefined) before[c.key] = args[c.key];
       });
       writeLog(args.actor, "修改資產", before.code, diffs.join("；") || "無變更");
       return { ok: true };
@@ -2297,11 +2418,64 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
         pendingChangeId: null, source: "manual",
       };
       ASSET_EXTRA_FIELDS.forEach(function (pair) {
-        row[pair[0]] = args[pair[0]] || "";
+        row[pair[0]] = isEditableAssetKey(pair[0]) && !assetColumnDef(pair[0])
+          ? "" : args[pair[0]] || "";
+      });
+      db.assetColumns.forEach(function (c) {
+        if (!c.builtin) row[c.key] = args[c.key] || "";
       });
       db.assets.push(row);
       writeLog(args.actor, "新增資產", args.code, args.name);
       return { id: row.id };
+    },
+
+    /* 資產欄位管理（資產總覽「顯示欄位」）：只有可編輯欄位
+       （114/10/20盤點、座位編號/分機2、115/11/04盤點與新增欄位）
+       可以改名稱或移除，固定欄位一律擋下。管理者以上才能改。 */
+    addAssetColumn: function (args) {
+      var actor = requireEditPermission(args.actor);
+      var label = validateAssetColumnLabel(args.label, null);
+      var column = { key: "custom_" + (++seq.assetColumn), label: label, builtin: false };
+      db.assetColumns.push(column);
+      writeLog(actor, "新增資產欄位", label,
+        "新增欄位「" + label + "」，可在資產總覽勾選顯示、在資產編輯裡填寫，匯出時也可以勾選");
+      return { column: { key: column.key, label: column.label, builtin: false },
+        assetColumns: assetColumnsOut() };
+    },
+
+    renameAssetColumn: function (args) {
+      var actor = requireEditPermission(args.actor);
+      var column = assetColumnDef(args.key);
+      if (!column) {
+        throw new Error("這個欄位是固定欄位，不能改名稱；只有可編輯欄位可以改名稱");
+      }
+      var label = validateAssetColumnLabel(args.label, column.key);
+      var before = column.label;
+      column.label = label;
+      writeLog(actor, "修改資產欄位名稱", before,
+        "欄位名稱由「" + before + "」改為「" + label + "」，資產裡已填的值不變");
+      return { column: { key: column.key, label: column.label, builtin: !!column.builtin },
+        assetColumns: assetColumnsOut() };
+    },
+
+    removeAssetColumn: function (args) {
+      var actor = requireEditPermission(args.actor);
+      var column = assetColumnDef(args.key);
+      if (!column) {
+        throw new Error("這個欄位是固定欄位，不能移除；只有可編輯欄位可以移除");
+      }
+      db.assetColumns = db.assetColumns.filter(function (c) { return c.key !== column.key; });
+      /* 移除欄位一併刪掉所有資產在該欄填的值 */
+      var cleared = 0;
+      db.assets.forEach(function (a) {
+        if (a[column.key]) cleared++;
+        delete a[column.key];
+      });
+      writeLog(actor, "移除資產欄位", column.label,
+        "移除欄位「" + column.label + "」，顯示、資產編輯與匯出都不再出現" +
+        (cleared ? "，並刪除了 " + cleared + " 筆資產在該欄填的值" : ""));
+      return { removed: { key: column.key, label: column.label },
+        assetColumns: assetColumnsOut() };
     },
 
     createTask: function (args) {
@@ -2606,9 +2780,14 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
           brand: r.brand || "", model: r.model || "", note: r.note || "",
           yearLabel: yearLabel(r.code), source: "import",
         };
-        /* 總表新欄位：匯入檔有該欄才寫入，沒有該欄（undefined）不洗掉清冊原值 */
+        /* 總表新欄位：匯入檔有該欄才寫入，沒有該欄（undefined）不洗掉清冊原值；
+           已移除的可編輯欄位不寫回來 */
         ASSET_EXTRA_FIELDS.forEach(function (pair) {
+          if (isEditableAssetKey(pair[0]) && !assetColumnDef(pair[0])) return;
           if (r[pair[0]] !== undefined) values[pair[0]] = r[pair[0]] || "";
+        });
+        db.assetColumns.forEach(function (c) {
+          if (!c.builtin && r[c.key] !== undefined) values[c.key] = r[c.key] || "";
         });
         if (existing) { Object.assign(existing, values); updated++; }
         else {
@@ -3182,7 +3361,10 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
       }
       var backupSeq = seq.backup;
       var snapshot = JSON.parse(JSON.stringify(data));
-      db.assets = snapshot.assets; db.departments = snapshot.departments;
+      db.assets = snapshot.assets;
+      /* 可編輯／自訂欄位定義一起還原；舊備份沒有就回到預設三欄 */
+      db.assetColumns = normalizeAssetColumns(snapshot.assetColumns);
+      db.departments = snapshot.departments;
       db.people = snapshot.people; db.titles = snapshot.titles;
       db.tasks = snapshot.tasks; db.taskItems = snapshot.taskItems;
       db.changes = snapshot.changes; db.changeItems = snapshot.changeItems;
@@ -3235,6 +3417,13 @@ var SEED_ASSETS = [["A112048","C03-0001","亞衛_行政處_人資","葉麗玉/�
         seq.accountHistory = db.accountHistory.reduce(function (m, h) {
           return Math.max(m, h.id || 0);
         }, 0);
+      }
+      var maxColumnSeq = db.assetColumns.reduce(function (m, c) {
+        var mm = String(c.key).match(/^custom_(\d+)$/);
+        return mm ? Math.max(m, Number(mm[1])) : m;
+      }, 0);
+      if (!seq.assetColumn || seq.assetColumn < maxColumnSeq) {
+        seq.assetColumn = maxColumnSeq;
       }
       /* 備份紀錄本身不被還原覆蓋；還原過程與結果寫入（還原後的）操作紀錄 */
       writeLog(args.actor, "還原系統備份", row.filename,
@@ -4050,14 +4239,19 @@ window.TEMPLATE_DOCX_BASE64 =
     });
   }
 
-  /* 資產清冊匯出 Excel（亞衛資產清冊總表）：格式比照使用者原始清冊檔
-     （欄位順序與名稱、欄寬含廠牌／型號群組、微軟正黑體 12、
-     TableStyleMedium7 表格＋篩選、Office 主題色），依部門與單位分頁。
-     rows 為 listAssets 回傳的資產列，也就是畫面上目前篩選後的清冊（全部頁數）。 */
+  /* 資產清冊匯出 Excel，兩種格式：
+     總表格式＝公司資產總表原檔格式（第 1 頁「資產總表」＋各部門分頁，
+     21 欄順序與名稱、欄寬、微軟正黑體 12、白底儲存格樣式直接寫入，
+     不用表格包裝、不用 TableStyleMedium7，所以不會是綠色底）；
+     原始格式＝剛開始建置時的清冊格式（TableStyleMedium7 表格＋篩選）。
+     rows 為 listAssets 回傳的資產列（目前篩選結果或完整總表全部資產）。 */
   /* 資產欄位目錄：公司資產總表 21 欄＋單位分頁多出的保管人、座位編號/分機、
      114/10/20盤點、座位編號/分機2、115/11/04盤點，精確位置拆樓層與使用地點。
      每欄：[key, 欄位名稱, Excel 欄寬, 原始格式 tableColumn id, 原始格式 dxf id]。
-     資產清冊顯示欄位勾選、匯出格式與欄位勾選共用這份目錄。 */
+     資產清冊顯示欄位勾選、匯出格式與欄位勾選共用這份目錄。
+     其中 114/10/20盤點、座位編號/分機2、115/11/04盤點與使用者新增欄位
+     是可編輯欄位（可改名稱、可移除），由 setAssetColumns 依目前欄位
+     定義更新目錄；其他欄位固定。 */
   var ASSET_COLUMNS = [
     ["employeeId", "員工編號", 13.77734375, 1, 11],
     ["code", "資產代碼", 12.88671875, 2, 10],
@@ -4094,29 +4288,87 @@ window.TEMPLATE_DOCX_BASE64 =
   ASSET_COLUMNS.forEach(function (c) {
     ASSET_COLUMN_BY_KEY[c[0]] = { key: c[0], label: c[1], width: c[2], origId: c[3], origDxf: c[4] };
   });
-  /* 資產清冊可勾選顯示的欄位（精確位置拆樓層＋使用地點，不重複出現）。
-     114/10/20盤點、座位編號/分機2、115/11/04盤點先拿掉勾選與表格顯示，
-     資料欄位保留在系統裡（編輯／匯入仍可填），以後要加回來再放回這裡。 */
-  var ASSET_DISPLAY_KEYS = ["employeeId", "code", "dept", "deptManager", "custodian",
-    "floor", "location", "userName", "name", "changeDate", "employmentStatus",
-    "accountType", "amortYears", "brand", "model", "serialNo", "spec", "amount",
-    "supplier", "acquireDate", "purchaseNo", "paymentNo", "note", "seatExt",
-    "yearLabel", "status"];
-  /* 匯出格式一：總表格式，21 欄順序與公司資產總表一模一樣 */
+  /* 資產清冊可勾選顯示的固定欄位（精確位置拆樓層＋使用地點，不重複出現）。
+     可編輯欄位（114/10/20盤點、座位編號/分機2、115/11/04盤點與新增欄位）
+     插在座位編號/分機之後、採購年份之前，跟畫面原本順序一致。 */
+  var ASSET_DISPLAY_FIXED_KEYS = ["employeeId", "code", "dept", "deptManager",
+    "custodian", "floor", "location", "userName", "name", "changeDate",
+    "employmentStatus", "accountType", "amortYears", "brand", "model",
+    "serialNo", "spec", "amount", "supplier", "acquireDate", "purchaseNo",
+    "paymentNo", "note", "seatExt", "yearLabel", "status"];
+  var ASSET_DISPLAY_KEYS = ASSET_DISPLAY_FIXED_KEYS.slice();
+  /* 匯出格式一：總表格式，基本 21 欄順序與名稱與公司資產總表一模一樣，
+     預設就只勾這 21 欄；可編輯／新增欄位勾選後加在最後面。 */
   var ASSET_MASTER_KEYS = ["employeeId", "code", "dept", "deptManager",
     "preciseLocation", "userName", "name", "changeDate", "employmentStatus",
     "accountType", "amortYears", "brand", "model", "serialNo", "spec", "amount",
     "supplier", "acquireDate", "purchaseNo", "paymentNo", "note"];
+  /* 公司資產總表原檔 21 欄欄寬（依序同上） */
+  var ASSET_MASTER_WIDTHS = {
+    employeeId: 18.109375, code: 23.21875, dept: 39.88671875,
+    deptManager: 25, preciseLocation: 34.88671875, userName: 34.88671875,
+    name: 22.33203125, changeDate: 24.44140625, employmentStatus: 28.6640625,
+    accountType: 20.33203125, amortYears: 27.5546875, brand: 25,
+    model: 20.5546875, serialNo: 25.88671875, spec: 25.77734375,
+    amount: 27.77734375, supplier: 26.88671875, acquireDate: 20.88671875,
+    purchaseNo: 33.88671875, paymentNo: 21.6640625, note: 18,
+  };
   /* 匯出格式二：原始格式，剛開始建置時的清冊欄位（原本匯出的格式），
-     114/10/20盤點與 115/11/04盤點先拿掉，匯出勾選區也不出現這三項
-     （座位編號/分機2 本來就不在兩種匯出格式裡）。 */
+     預設勾基本 11 欄；可編輯／新增欄位勾選後加在最後面。 */
   var ASSET_ORIGINAL_KEYS = ["employeeId", "code", "dept", "custodian",
     "preciseLocation", "userName", "name", "changeDate", "brand", "model",
     "note"];
   var ASSET_EXPORT_FORMATS = {
-    master: { label: "總表格式（21 欄）", keys: ASSET_MASTER_KEYS },
-    original: { label: "原始格式（11 欄）", keys: ASSET_ORIGINAL_KEYS },
+    master: { label: "總表格式（公司總表 21 欄）",
+      keys: ASSET_MASTER_KEYS.slice(), baseKeys: ASSET_MASTER_KEYS },
+    original: { label: "原始格式（11 欄）",
+      keys: ASSET_ORIGINAL_KEYS.slice(), baseKeys: ASSET_ORIGINAL_KEYS },
   };
+  /* 目前可編輯欄位定義（資料層 db.assetColumns 的鏡像）：
+     顯示勾選、匯出勾選、欄位名稱都依這份定義，改名／移除／新增即時反映。 */
+  var currentAssetColumns = [
+    { key: "histCheck", label: "114/10/20盤點", builtin: true },
+    { key: "seatExt2", label: "座位編號/分機2", builtin: true },
+    { key: "check115", label: "115/11/04盤點", builtin: true },
+  ];
+  function setAssetColumns(columns) {
+    if (!Array.isArray(columns)) return currentAssetColumns;
+    currentAssetColumns = columns.filter(function (c) {
+      return c && c.key && String(c.label || "").trim();
+    }).map(function (c) {
+      return { key: c.key, label: String(c.label).trim(), builtin: !!c.builtin };
+    });
+    /* 目錄名稱同步：改過的名稱顯示／編輯／匯出表頭都用新名稱，
+       新增欄位補進目錄，已移除的自訂欄位從目錄拿掉 */
+    Object.keys(ASSET_COLUMN_BY_KEY).forEach(function (k) {
+      if (/^custom_\d+$/.test(k) &&
+          !currentAssetColumns.some(function (c) { return c.key === k; })) {
+        delete ASSET_COLUMN_BY_KEY[k];
+      }
+    });
+    currentAssetColumns.forEach(function (c) {
+      if (ASSET_COLUMN_BY_KEY[c.key]) {
+        ASSET_COLUMN_BY_KEY[c.key].label = c.label;
+      } else {
+        ASSET_COLUMN_BY_KEY[c.key] = { key: c.key, label: c.label,
+          width: 18, origId: null, origDxf: null };
+      }
+    });
+    var editableKeys = currentAssetColumns.map(function (c) { return c.key; });
+    var seatIdx = ASSET_DISPLAY_FIXED_KEYS.indexOf("seatExt");
+    ASSET_DISPLAY_KEYS.splice.apply(ASSET_DISPLAY_KEYS,
+      [0, ASSET_DISPLAY_KEYS.length]
+        .concat(ASSET_DISPLAY_FIXED_KEYS.slice(0, seatIdx + 1))
+        .concat(editableKeys)
+        .concat(ASSET_DISPLAY_FIXED_KEYS.slice(seatIdx + 1)));
+    ["master", "original"].forEach(function (f) {
+      var fmt = ASSET_EXPORT_FORMATS[f];
+      fmt.keys.splice.apply(fmt.keys,
+        [0, fmt.keys.length].concat(fmt.baseKeys).concat(editableKeys));
+    });
+    return currentAssetColumns;
+  }
+  setAssetColumns(currentAssetColumns);
   var XLSX_HEADERS = ASSET_ORIGINAL_KEYS.map(function (k) {
     return ASSET_COLUMN_BY_KEY[k].label;
   });
@@ -4150,7 +4402,6 @@ window.TEMPLATE_DOCX_BASE64 =
     { name: "亞衛_新聞部_副總監辦公室", table: "亞衛_新聞部_副總監辦公室" },
     { name: "亞衛_新聞部_新媒體_視創製作組", table: "亞衛_新聞部_新媒體_視創製作組" },
   ];
-  var XLSX_ACTIVE_SHEET = 12; /* 開檔先停在工程製播中心分頁 */
   function xmlEsc(s) {
     return String(s == null ? "" : s)
       .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
@@ -4176,8 +4427,11 @@ window.TEMPLATE_DOCX_BASE64 =
     }
     return -1;
   }
-  /* 匯出分頁分組（預覽畫面與實際匯出共用，看到的就是匯出的） */
-  function assetExportGroups(rows) {
+  /* 匯出分頁分組（預覽畫面與實際匯出共用，看到的就是匯出的）：
+     總表格式比照公司原檔，第 1 頁「資產總表」放這次匯出的全部資產
+     （完整總表就是全部 2627 筆），後面再依各部門分頁；
+     原始格式維持原本依部門與單位分頁。 */
+  function assetExportGroups(rows, format) {
     var sheets = XLSX_SHEETS.map(function (s) {
       return { name: s.name, table: s.table, rows: [], lastRow: 2 };
     });
@@ -4187,6 +4441,10 @@ window.TEMPLATE_DOCX_BASE64 =
       (idx >= 0 ? sheets[idx] : other).rows.push(r);
     });
     if (other.rows.length) sheets.push(other);
+    if (format === "master") {
+      sheets.unshift({ name: "資產總表", table: "資產總表",
+        rows: rows.slice(), lastRow: 2 });
+    }
     return sheets;
   }
   /* 一欄的值：精確位置合併樓層＋使用地點，其餘直接讀資產欄位 */
@@ -4206,9 +4464,91 @@ window.TEMPLATE_DOCX_BASE64 =
     while (n > 0) { var m = (n - 1) % 26; out = String.fromCharCode(65 + m) + out; n = Math.floor((n - 1) / 26); }
     return out;
   }
-  /* 匯出 Excel：format 為 master（總表 21 欄）或 original（原始 11 欄），
-     selectedKeys 為預覽畫面勾選的欄位，只匯出勾選的分類，順序照該格式。 */
-  function buildAssetXlsx(rows, format, selectedKeys) {
+  /* 總表格式儲存格樣式（比照公司資產總表原檔）：
+     標題列白底、微軟正黑體 12pt 粗體黑字、水平與垂直置中，
+     框線左／右／下 thin、上框線無；資料列白底、微軟正黑體 12pt、
+     四邊 thin 框線、垂直置中。數字格式多數欄文字格式（@，保前導零），
+     本位幣 #,##0_);[Red](#,##0) 並以數字寫入，取得日期 General。 */
+  var MASTER_LEFT_KEYS = { serialNo: 1, supplier: 1, acquireDate: 1,
+    purchaseNo: 1, paymentNo: 1, note: 1 };
+  function masterHeaderStyleId(key) {
+    if (key === "spec") return 2;       /* 詳細規格標題自動換行 */
+    if (key === "amount") return 3;
+    if (key === "acquireDate") return 4;
+    return 1;
+  }
+  function masterDataStyleId(key) {
+    if (key === "spec") return 7;
+    if (key === "amount") return 8;
+    if (key === "acquireDate") return 9;
+    return MASTER_LEFT_KEYS[key] ? 6 : 5;
+  }
+  function masterStylesXml() {
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<numFmts count="1"><numFmt numFmtId="176" formatCode="#,##0_);[Red](#,##0)"/></numFmts>' +
+      '<fonts count="3">' +
+      '<font><sz val="12"/><color rgb="FF000000"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font>' +
+      '<font><b/><sz val="12"/><color rgb="FF000000"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font>' +
+      '<font><sz val="9"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font></fonts>' +
+      '<fills count="3"><fill><patternFill patternType="none"/></fill>' +
+      '<fill><patternFill patternType="gray125"/></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/><bgColor rgb="FFF2F2F2"/></patternFill></fill></fills>' +
+      '<borders count="3">' +
+      '<border><left/><right/><top/><bottom/><diagonal/></border>' +
+      '<border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top/><bottom style="thin"><color auto="1"/></bottom><diagonal/></border>' +
+      '<border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border>' +
+      '</borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="10">' +
+      /* 0 一般 */ '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      /* 1 標題（文字格式、置中、縮小字型以符合欄寬） */
+      '<xf numFmtId="49" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf>' +
+      /* 2 標題（詳細規格，自動換行） */
+      '<xf numFmtId="49" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+      /* 3 標題（本位幣） */
+      '<xf numFmtId="176" fontId="1" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf>' +
+      /* 4 標題（取得日期，General） */
+      '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf>' +
+      /* 5 資料（文字格式、置中） */
+      '<xf numFmtId="49" fontId="0" fillId="2" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf>' +
+      /* 6 資料（文字格式、靠左） */
+      '<xf numFmtId="49" fontId="0" fillId="2" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" shrinkToFit="1"/></xf>' +
+      /* 7 資料（詳細規格，自動換行） */
+      '<xf numFmtId="49" fontId="0" fillId="2" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>' +
+      /* 8 資料（本位幣，數字） */
+      '<xf numFmtId="176" fontId="0" fillId="2" borderId="2" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf>' +
+      /* 9 資料（取得日期，General、靠左） */
+      '<xf numFmtId="0" fontId="0" fillId="2" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" shrinkToFit="1"/></xf>' +
+      '</cellXfs>' +
+      '<cellStyles count="1"><cellStyle name="一般" xfId="0" builtinId="0"/></cellStyles>' +
+      '</styleSheet>';
+  }
+  /* 原始格式樣式：維持原本匯出的格式（TableStyleMedium7 表格） */
+  function originalStylesXml() {
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+      '<fonts count="2">' +
+      '<font><sz val="12"/><color rgb="FF000000"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font>' +
+      '<font><sz val="9"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font></fonts>' +
+      '<fills count="2"><fill><patternFill patternType="none"/></fill>' +
+      '<fill><patternFill patternType="gray125"/></fill></fills>' +
+      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+      '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>' +
+      '<cellStyles count="1"><cellStyle name="一般" xfId="0" builtinId="0"/></cellStyles>' +
+      '<dxfs count="12">' +
+      new Array(13).join('<dxf><numFmt numFmtId="0" formatCode="General"/></dxf>') + '</dxfs>' +
+      '<tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>' +
+      '</styleSheet>';
+  }
+  /* 匯出 Excel：format 為 master（總表格式）或 original（原始格式），
+     selectedKeys 為預覽畫面勾選的欄位，只匯出勾選的分類，順序照該格式
+     （可編輯／新增欄位在基本欄位之後）。assetColumns 為目前可編輯欄位
+     定義，表頭名稱以它為準。 */
+  function buildAssetXlsx(rows, format, selectedKeys, assetColumns) {
+    if (assetColumns) setAssetColumns(assetColumns);
+    var isMaster = format === "master";
     var fmt = ASSET_EXPORT_FORMATS[format] || ASSET_EXPORT_FORMATS.original;
     var keys = fmt.keys.filter(function (k) {
       return !selectedKeys || selectedKeys.indexOf(k) >= 0;
@@ -4218,12 +4558,29 @@ window.TEMPLATE_DOCX_BASE64 =
     var lastLetter = xlsxColLetter(keys.length);
     var colsXml = "<cols>" + keys.map(function (k, i) {
       var c = ASSET_COLUMN_BY_KEY[k];
-      var outline = format !== "master" && (k === "brand" || k === "model")
-        ? ' outlineLevel="1"' : "";
-      return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + c.width +
+      var width = isMaster && ASSET_MASTER_WIDTHS[k] !== undefined
+        ? ASSET_MASTER_WIDTHS[k] : c.width;
+      /* 總表原檔第 9 欄（在職/離職）之後是群組欄位；原始格式廠牌／型號群組 */
+      var outline = "";
+      if (isMaster) {
+        var masterIdx = ASSET_MASTER_KEYS.indexOf(k);
+        if (masterIdx >= 8) outline = ' outlineLevel="1"';
+      } else if (k === "brand" || k === "model") {
+        outline = ' outlineLevel="1"';
+      }
+      return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + width +
         '" customWidth="1"' + outline + "/>";
     }).join("") + "</cols>";
-    var sheets = assetExportGroups(rows);
+    var sheets = assetExportGroups(rows, format);
+    /* 開檔先停的分頁：總表格式停在第 1 頁「資產總表」，
+       原始格式停在工程製播中心（跟原本一樣） */
+    var activeSheet = 0;
+    if (!isMaster) {
+      var foundIdx = sheets.findIndex(function (sh) {
+        return sh.name === "亞衛_新聞部_工程製播中心";
+      });
+      activeSheet = foundIdx >= 0 ? foundIdx : 0;
+    }
 
     var shared = [], sharedIndex = {}, stringCells = 0;
     function sharedId(text) {
@@ -4239,45 +4596,89 @@ window.TEMPLATE_DOCX_BASE64 =
       var grid = [headers].concat(sheet.rows.map(function (r) {
         return assetExportRow(r, keys);
       }));
-      /* 沒有資產的分頁只放欄位標題（表格範圍保留一列空白，Excel 表格才不會壞掉） */
-      var lastRow = Math.max(2, grid.length);
+      /* 原始格式沒有資產的分頁只放欄位標題（表格範圍保留一列空白，
+         Excel 表格才不會壞掉）；總表格式沒有表格包裝，只放標題列 */
+      var lastRow = isMaster ? grid.length : Math.max(2, grid.length);
       sheet.lastRow = lastRow;
       var ref = "A1:" + lastLetter + lastRow;
       var sheetRows = grid.map(function (row, ri) {
         var cells = "";
         row.forEach(function (value, ci) {
+          var key = keys[ci];
           var text = value == null ? "" : String(value);
-          if (!text) return;
-          cells += '<c r="' + xlsxColLetter(ci + 1) + (ri + 1) + '" t="s"><v>' + sharedId(text) + "</v></c>";
+          var cellRef = xlsxColLetter(ci + 1) + (ri + 1);
+          if (!isMaster) {
+            if (!text) return;
+            cells += '<c r="' + cellRef + '" t="s"><v>' + sharedId(text) + "</v></c>";
+            return;
+          }
+          /* 總表格式：每格都寫樣式（白底、框線），空值也保留格子 */
+          var styleId = ri === 0 ? masterHeaderStyleId(key) : masterDataStyleId(key);
+          if (!text) {
+            cells += '<c r="' + cellRef + '" s="' + styleId + '"/>';
+            return;
+          }
+          if (ri > 0 && key === "amount") {
+            var num = Number(text.replace(/,/g, ""));
+            if (isFinite(num)) {
+              cells += '<c r="' + cellRef + '" s="' + styleId + '"><v>' + num + "</v></c>";
+              return;
+            }
+          }
+          cells += '<c r="' + cellRef + '" s="' + styleId + '" t="s"><v>' +
+            sharedId(text) + "</v></c>";
         });
-        return '<row r="' + (ri + 1) + '" spans="1:' + keys.length + '">' + cells + "</row>";
+        /* 總表格式列高：標題列與資料列都是 30pt（同原檔） */
+        var rowAttrs = isMaster ? ' ht="30" customHeight="1"' : "";
+        return '<row r="' + (ri + 1) + '" spans="1:' + keys.length + '"' +
+          rowAttrs + ">" + cells + "</row>";
       }).join("");
-      if (grid.length < 2) sheetRows += '<row r="2" spans="1:' + keys.length + '"></row>';
+      if (!isMaster && grid.length < 2) {
+        sheetRows += '<row r="2" spans="1:' + keys.length + '"></row>';
+      }
+      var sheetPr = isMaster && si === 0
+        ? '<sheetPr><tabColor rgb="FFFFFF00"/><pageSetUpPr fitToPage="1"/></sheetPr>'
+        : "";
+      var sheetView = isMaster
+        ? '<sheetViews><sheetView' + (si === activeSheet ? ' tabSelected="1"' : "") +
+          ' zoomScale="60" zoomScaleNormal="60" workbookViewId="0">' +
+          '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' +
+          '<selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews>'
+        : '<sheetViews><sheetView' + (si === activeSheet ? ' tabSelected="1"' : "") +
+          ' workbookViewId="0"><selection activeCell="A1" sqref="A1"/></sheetView></sheetViews>';
+      var sheetFormatPr = isMaster
+        ? '<sheetFormatPr defaultColWidth="9.77734375" defaultRowHeight="18.75" outlineLevelCol="1"/>'
+        : '<sheetFormatPr defaultRowHeight="15.75" outlineLevelCol="1"/>';
       sheetXmls.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"' +
         ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        sheetPr +
         '<dimension ref="' + ref + '"/>' +
-        '<sheetViews><sheetView' + (si === XLSX_ACTIVE_SHEET ? ' tabSelected="1"' : "") +
-        ' workbookViewId="0"><selection activeCell="A1" sqref="A1"/></sheetView></sheetViews>' +
-        '<sheetFormatPr defaultRowHeight="15.75" outlineLevelCol="1"/>' + colsXml +
+        sheetView + sheetFormatPr + colsXml +
         "<sheetData>" + sheetRows + "</sheetData>" +
-        '<phoneticPr fontId="1" type="noConversion"/>' +
+        '<phoneticPr fontId="' + (isMaster ? 2 : 1) + '" type="noConversion"/>' +
         '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>' +
-        '<tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>');
-      tableXmls.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
-        '<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="' + (si + 1) +
-        '" name="' + xmlEsc(sheet.table) + '" displayName="' + xmlEsc(sheet.table) +
-        '" ref="' + ref + '" totalsRowShown="0">' +
-        '<autoFilter ref="' + ref + '"/><tableColumns count="' + keys.length + '">' +
-        keys.map(function (k, i) {
-          var c = ASSET_COLUMN_BY_KEY[k];
-          var colId = format !== "master" && c.origId !== null ? c.origId : i + 1;
-          var dxf = format !== "master" ? c.origDxf : null;
-          return '<tableColumn id="' + colId + '" name="' + xmlEsc(c.label) + '"' +
-            (dxf === null || dxf === undefined ? "" : ' dataDxfId="' + dxf + '"') + "/>";
-        }).join("") + "</tableColumns>" +
-        '<tableStyleInfo name="TableStyleMedium7" showFirstColumn="0" showLastColumn="0"' +
-        ' showRowStripes="1" showColumnStripes="0"/></table>');
+        (isMaster ? "" : '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>') +
+        '</worksheet>');
+      if (!isMaster) {
+        var usedColIds = {};
+        tableXmls.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+          '<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="' + (si + 1) +
+          '" name="' + xmlEsc(sheet.table) + '" displayName="' + xmlEsc(sheet.table) +
+          '" ref="' + ref + '" totalsRowShown="0">' +
+          '<autoFilter ref="' + ref + '"/><tableColumns count="' + keys.length + '">' +
+          keys.map(function (k, i) {
+            var c = ASSET_COLUMN_BY_KEY[k];
+            var colId = c.origId !== null && c.origId !== undefined ? c.origId : i + 1;
+            while (usedColIds[colId]) colId++;
+            usedColIds[colId] = 1;
+            return '<tableColumn id="' + colId + '" name="' + xmlEsc(c.label) + '"' +
+              (c.origDxf === null || c.origDxf === undefined
+                ? "" : ' dataDxfId="' + c.origDxf + '"') + "/>";
+          }).join("") + "</tableColumns>" +
+          '<tableStyleInfo name="TableStyleMedium7" showFirstColumn="0" showLastColumn="0"' +
+          ' showRowStripes="1" showColumnStripes="0"/></table>');
+      }
     });
     var sharedStrings = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' + stringCells +
@@ -4285,35 +4686,22 @@ window.TEMPLATE_DOCX_BASE64 =
       shared.map(function (s) {
         return '<si><t xml:space="preserve">' + xmlEsc(s) + "</t></si>";
       }).join("") + "</sst>";
-    var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
-      '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-      '<fonts count="2">' +
-      '<font><sz val="12"/><color rgb="FF000000"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font>' +
-      '<font><sz val="9"/><name val="微軟正黑體"/><family val="2"/><charset val="136"/></font></fonts>' +
-      '<fills count="2"><fill><patternFill patternType="none"/></fill>' +
-      '<fill><patternFill patternType="gray125"/></fill></fills>' +
-      '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
-      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-      '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>' +
-      '<cellStyles count="1"><cellStyle name="一般" xfId="0" builtinId="0"/></cellStyles>' +
-      '<dxfs count="12">' +
-      new Array(13).join('<dxf><numFmt numFmtId="0" formatCode="General"/></dxf>') + "</dxfs>" +
-      '<tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>' +
-      "</styleSheet>";
+    var styles = isMaster ? masterStylesXml() : originalStylesXml();
     var workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"' +
       ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
       '<fileVersion appName="xl" lastEdited="7" lowestEdited="7" rupBuild="24334"/>' +
       '<workbookPr defaultThemeVersion="166925"/>' +
       '<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="29040" windowHeight="15840"' +
-      ' activeTab="' + XLSX_ACTIVE_SHEET + '"/></bookViews>' +
+      ' activeTab="' + activeSheet + '"/></bookViews>' +
       "<sheets>" + sheets.map(function (sheet, si) {
         return '<sheet name="' + xmlEsc(sheet.name) + '" sheetId="' + (si + 1) +
           '" r:id="rId' + (si + 1) + '"/>';
       }).join("") + "</sheets>" +
-      '<definedNames><definedName name="外部資料_1" localSheetId="' + XLSX_ACTIVE_SHEET + '" hidden="1">' +
-      xmlEsc(sheets[XLSX_ACTIVE_SHEET].name) + "!$A$1:$" + lastLetter + "$" + sheets[XLSX_ACTIVE_SHEET].lastRow +
-      "</definedName></definedNames>" +
+      (isMaster ? "" :
+        '<definedNames><definedName name="外部資料_1" localSheetId="' + activeSheet + '" hidden="1">' +
+        xmlEsc(sheets[activeSheet].name) + "!$A$1:$" + lastLetter + "$" + sheets[activeSheet].lastRow +
+        "</definedName></definedNames>") +
       '<calcPr calcId="191029"/></workbook>';
     var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
@@ -4326,8 +4714,9 @@ window.TEMPLATE_DOCX_BASE64 =
       sheets.map(function (sheet, si) {
         return '<Override PartName="/xl/worksheets/sheet' + (si + 1) +
           '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
-          '<Override PartName="/xl/tables/table' + (si + 1) +
-          '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>';
+          (isMaster ? "" :
+            '<Override PartName="/xl/tables/table' + (si + 1) +
+            '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>');
       }).join("") + "</Types>";
     var workbookRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
       '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
@@ -4351,12 +4740,14 @@ window.TEMPLATE_DOCX_BASE64 =
     files["xl/_rels/workbook.xml.rels"] = strToU8(workbookRels);
     sheets.forEach(function (sheet, si) {
       files["xl/worksheets/sheet" + (si + 1) + ".xml"] = strToU8(sheetXmls[si]);
-      files["xl/worksheets/_rels/sheet" + (si + 1) + ".xml.rels"] = strToU8(
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table' +
-        (si + 1) + '.xml"/></Relationships>');
-      files["xl/tables/table" + (si + 1) + ".xml"] = strToU8(tableXmls[si]);
+      if (!isMaster) {
+        files["xl/worksheets/_rels/sheet" + (si + 1) + ".xml.rels"] = strToU8(
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
+          '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table' +
+          (si + 1) + '.xml"/></Relationships>');
+        files["xl/tables/table" + (si + 1) + ".xml"] = strToU8(tableXmls[si]);
+      }
     });
     files["xl/styles.xml"] = strToU8(styles);
     files["xl/sharedStrings.xml"] = strToU8(sharedStrings);
@@ -4401,16 +4792,26 @@ window.TEMPLATE_DOCX_BASE64 =
   var IMPORT_EXTRA_KEYS = ["deptManager", "employmentStatus", "accountType",
     "amortYears", "serialNo", "spec", "amount", "supplier", "acquireDate",
     "purchaseNo", "paymentNo", "seatExt", "histCheck", "seatExt2", "check115"];
-  function rowsToImportRows(grid) {
+  function rowsToImportRows(grid, assetColumns) {
+    if (assetColumns) setAssetColumns(assetColumns);
     if (!grid.length) return { rows: [], headers: [] };
     var headers = (grid[0] || []).map(function (h) { return (h || "").trim(); });
     var colIndex = {};
     var used = [];
+    /* 可編輯／新增欄位先以目前欄位名稱完整比對（改過名稱的用新名稱、
+       新增欄位用它的名稱），匯出的檔案再匯入也對得回來 */
+    currentAssetColumns.forEach(function (c) {
+      var idx = headers.indexOf(c.label);
+      if (idx >= 0 && used.indexOf(idx) < 0) {
+        colIndex[c.key] = idx; used.push(idx);
+      }
+    });
     /* 欄位對應先比完整欄位名、再比關鍵字包含，完整欄位名優先：
        「資產代碼」完整比對到資產代碼、「員工編號」完整比對到員工編號，
        不會因為資產代碼的關鍵字有「編號」，在「員工編號」排在
        「資產代碼」前面時把員工編號誤認成資產代碼（年份全變未辨識）。 */
     HEADER_MAP.forEach(function (pair) {
+      if (colIndex[pair[0]] !== undefined) return;
       var idx = headers.findIndex(function (h) {
         return pair[1].indexOf(h) >= 0;
       });
@@ -4444,11 +4845,16 @@ window.TEMPLATE_DOCX_BASE64 =
       IMPORT_EXTRA_KEYS.forEach(function (k) {
         row[k] = colIndex[k] === undefined ? undefined : get(k);
       });
+      currentAssetColumns.forEach(function (c) {
+        if (!c.builtin) {
+          row[c.key] = colIndex[c.key] === undefined ? undefined : get(c.key);
+        }
+      });
       rows.push(row);
     });
     return { rows: rows, headers: headers };
   }
-  function parseImportFile(file) {
+  function parseImportFile(file, assetColumns) {
     var name = file.name.toLowerCase();
     if (name.endsWith(".csv") || name.endsWith(".txt") || name.endsWith(".tsv")) {
       return file.text().then(function (text) {
@@ -4456,7 +4862,7 @@ window.TEMPLATE_DOCX_BASE64 =
         var grid = text.split(/\r?\n/).filter(function (l) { return l.trim(); }).map(function (l) {
           return l.split(sep).map(function (c) { return c.replace(/^"|"$/g, "").trim(); });
         });
-        return rowsToImportRows(grid);
+        return rowsToImportRows(grid, assetColumns);
       });
     }
     return file.arrayBuffer().then(function (ab) {
@@ -4488,7 +4894,7 @@ window.TEMPLATE_DOCX_BASE64 =
         });
         grid.push(cells.map(function (c) { return c || ""; }));
       });
-      return rowsToImportRows(grid);
+      return rowsToImportRows(grid, assetColumns);
     });
   }
 
@@ -4499,6 +4905,12 @@ window.TEMPLATE_DOCX_BASE64 =
     assetExportGroups: assetExportGroups, assetExportRow: assetExportRow,
     assetXlsxHeaders: XLSX_HEADERS,
     assetColumns: ASSET_COLUMNS, assetColumnByKey: ASSET_COLUMN_BY_KEY,
+    setAssetColumns: setAssetColumns,
+    currentAssetColumns: function () {
+      return currentAssetColumns.map(function (c) {
+        return { key: c.key, label: c.label, builtin: c.builtin };
+      });
+    },
     assetDisplayKeys: ASSET_DISPLAY_KEYS,
     assetExportFormats: ASSET_EXPORT_FORMATS,
     assetColumnValue: assetColumnValue,
@@ -4588,7 +5000,9 @@ window.TEMPLATE_DOCX_BASE64 =
       setup: { employeeId: "", name: "", account: "", password: "", confirmPassword: "" } },
     dash: { code: "" },
     assets: { query: "", floor: "", userName: "", status: "在庫", page: 1, notice: "", expandedId: null, showAdd: false,
-      edit: null, add: null },
+      edit: null, add: null,
+      newColumnLabel: "", columnEditKey: null, columnEditLabel: "",
+      columnRemoveKey: null },
     inv: { sub: "tasks", notice: "", totalTitle: "", acctTitle: "", acctCodes: "", finTitle: "", finQuery: "",
       finPicked: new Map(), reviewForms: {}, reviewNotice: "",
       field: { query: "", result: "pending", page: 1, notice: "", scanCode: "" } },
@@ -4623,27 +5037,52 @@ window.TEMPLATE_DOCX_BASE64 =
     return allowed.filter(function (k) { return keys.indexOf(k) >= 0; });
   }
   function loadColumnPrefs() {
+    /* 匯出預設只勾基本欄位：總表格式就是公司總表 21 欄、原始格式 11 欄；
+       可編輯／新增欄位要自己勾選才會加進匯出 */
     var prefs = {
       display: DEFAULT_DISPLAY_KEYS.slice(),
-      master: H.assetExportFormats.master.keys.slice(),
-      original: H.assetExportFormats.original.keys.slice(),
+      master: H.assetExportFormats.master.baseKeys.slice(),
+      original: H.assetExportFormats.original.baseKeys.slice(),
       format: "original",
     };
     try {
       var raw = window.localStorage.getItem(COLUMN_PREF_KEY);
       if (!raw) return prefs;
       var saved = JSON.parse(raw);
-      var display = validKeys(saved.display, H.assetDisplayKeys);
-      var master = validKeys(saved.master, H.assetExportFormats.master.keys);
-      var original = validKeys(saved.original, H.assetExportFormats.original.keys);
-      if (display) prefs.display = display;
-      if (master) prefs.master = master;
-      if (original) prefs.original = original;
+      /* 先原樣保留勾選（包含自訂欄位 key），等欄位定義同步後
+         再由 reconcileColumnPrefs 剔除已移除的欄位 */
+      ["display", "master", "original"].forEach(function (scope) {
+        if (Array.isArray(saved[scope])) {
+          prefs[scope] = saved[scope].filter(function (k) {
+            return typeof k === "string";
+          });
+        }
+      });
       if (saved.format === "master" || saved.format === "original") {
         prefs.format = saved.format;
       }
     } catch (e) { /* 讀不到就用預設勾選 */ }
     return prefs;
+  }
+  /* 欄位定義同步後，把勾選狀態對齊目前欄位（已移除的欄位勾選拿掉） */
+  function reconcileColumnPrefs() {
+    var allowed = {
+      display: H.assetDisplayKeys,
+      master: H.assetExportFormats.master.keys,
+      original: H.assetExportFormats.original.keys,
+    };
+    ["display", "master", "original"].forEach(function (scope) {
+      var next = validKeys(columnPrefs[scope], allowed[scope]);
+      if (next) columnPrefs[scope] = next;
+    });
+  }
+  /* 把資料層的欄位定義同步到欄位目錄，顯示／匯出勾選與名稱才一致 */
+  function syncAssetColumns(data) {
+    var cols = data && data.assetColumns ? data.assetColumns
+      : boot().assetColumns;
+    H.setAssetColumns(cols || []);
+    reconcileColumnPrefs();
+    return H.currentAssetColumns();
   }
   var columnPrefs = loadColumnPrefs();
   function saveColumnPrefs() {
@@ -4651,20 +5090,73 @@ window.TEMPLATE_DOCX_BASE64 =
       window.localStorage.setItem(COLUMN_PREF_KEY, JSON.stringify(columnPrefs));
     } catch (e) { /* 存不了時這次開啟內仍有效 */ }
   }
-  /* 欄位勾選區共用 HTML：scope 為 display／master／original */
+  /* 欄位勾選區共用 HTML：scope 為 display／master／original。
+     display（資產總覽顯示欄位）另外有欄位管理：只有可編輯欄位
+     （114/10/20盤點、座位編號/分機2、115/11/04盤點與新增欄位）
+     可以改名稱或移除，其他欄位固定不可改、不可移除；
+     新增欄位後一樣可以勾選顯示、在資產編輯裡填寫，匯出時也可以勾選。 */
   function columnPickerHtml(scope, title, keys, selected) {
-    return '<div class="col-picker"><div class="col-picker-head"><strong>' + title +
+    var editable = {};
+    H.currentAssetColumns().forEach(function (c) { editable[c.key] = c; });
+    var manage = scope === "display" && canEdit();
+    var html = '<div class="col-picker"><div class="col-picker-head"><strong>' + title +
       '</strong><span class="small dim">勾選的分類才顯示，取消勾選就消失（已勾選 ' +
       selected.length + " / " + keys.length + ' 欄）</span><span class="spacer"></span>' +
       '<button type="button" class="btn btn-ghost btn-sm" data-act="cols-all" data-scope="' + scope + '">全選</button>' +
       '<button type="button" class="btn btn-ghost btn-sm" data-act="cols-none" data-scope="' + scope + '">全部取消</button></div>' +
       '<div class="col-picker-grid">' + keys.map(function (k) {
-        return '<label><input type="checkbox" aria-label="' +
-          esc(H.assetColumnByKey[k].label) + '" data-act-change="toggle-col" data-scope="' +
+        var label = H.assetColumnByKey[k] ? H.assetColumnByKey[k].label : k;
+        var item = '<label><input type="checkbox" aria-label="' +
+          esc(label) + '" data-act-change="toggle-col" data-scope="' +
           scope + '" data-key="' + k + '"' +
           (selected.indexOf(k) >= 0 ? " checked" : "") + ">" +
-          esc(H.assetColumnByKey[k].label) + "</label>";
-      }).join("") + "</div></div>";
+          esc(label) + "</label>";
+        if (scope === "display" && editable[k]) {
+          item += '<span class="col-editable-badge">可編輯</span>';
+          if (manage) {
+            item += '<button type="button" class="col-manage-btn" data-act="col-edit" data-key="' +
+              k + '" aria-label="編輯欄位名稱 ' + esc(label) + '">編輯</button>' +
+              '<button type="button" class="col-manage-btn danger" data-act="col-remove-ask" data-key="' +
+              k + '" aria-label="移除欄位 ' + esc(label) + '">移除</button>';
+          }
+          return '<span class="col-picker-item">' + item + "</span>";
+        }
+        return item;
+      }).join("") + "</div>";
+    if (scope === "display") {
+      html += '<p class="small dim col-manage-note">標示「可編輯」的欄位' +
+        "（114/10/20盤點、座位編號/分機2、115/11/04盤點與新增欄位）" +
+        "可以改名稱或移除，其他欄位固定不可改名稱、不可移除。</p>";
+      if (manage) {
+        var a = S.assets;
+        if (a.columnEditKey && editable[a.columnEditKey]) {
+          html += '<div class="col-manage-box"><strong>編輯欄位名稱</strong>' +
+            '<div class="col-add-row"><input id="col-edit-label" class="input" ' +
+            'data-bind="assets.columnEditLabel" aria-label="欄位名稱" value="' +
+            esc(a.columnEditLabel) + '">' +
+            '<button type="button" class="btn btn-primary btn-sm" data-act="col-edit-save">儲存名稱</button>' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-act="col-edit-cancel">取消</button></div>' +
+            '<p class="small dim" style="margin:8px 0 0">改名稱後，顯示、資產編輯與匯出的表頭都會用新名稱，資產裡已填的值不變。</p></div>';
+        }
+        if (a.columnRemoveKey && editable[a.columnRemoveKey]) {
+          html += '<div class="col-manage-box"><strong>確定移除「' +
+            esc(editable[a.columnRemoveKey].label) + '」這個欄位？</strong>' +
+            '<p class="small dim" style="margin:8px 0 0">移除後，顯示勾選、資產表格、資產編輯與匯出都不再出現這個欄位，' +
+            "所有資產在該欄填的值也會一併刪除，救不回來。</p>" +
+            '<div class="col-add-row">' +
+            '<button type="button" class="btn btn-danger btn-sm" data-act="col-remove-confirm">確定移除</button>' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-act="col-remove-cancel">取消</button></div></div>';
+        }
+        html += '<div class="col-add-row">' +
+          '<input id="col-new-label" class="input" data-bind="assets.newColumnLabel" ' +
+          'aria-label="新增欄位名稱" placeholder="新增欄位名稱，例如：保固到期日" value="' +
+          esc(a.newColumnLabel) + '">' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="col-add">' +
+          icon("plus", 16) + "新增欄位</button></div>" +
+          '<p class="small dim" style="margin:8px 0 0">新增欄位後會自動勾選顯示，一樣可以在資產編輯裡填寫，匯出時也可以勾選（加在基本欄位最後面）。</p>';
+      }
+    }
+    return html + "</div>";
   }
 
   function boot() { return call("getBootstrap", { actor: S.actor }); }
@@ -5222,6 +5714,15 @@ window.TEMPLATE_DOCX_BASE64 =
     }
     return "<td>" + (v ? esc(v) : '<span class="cell-empty">—</span>') + "</td>";
   }
+  /* 可編輯／新增欄位在新增／編輯表單裡的輸入格（名稱以目前欄位定義為準，
+     已移除的欄位不再出現） */
+  function editableAssetFieldsHtml(prefix, bindPrefix, values) {
+    return H.currentAssetColumns().map(function (c) {
+      if (values[c.key] === undefined) values[c.key] = "";
+      return assetField(esc(c.label), prefix + "-" + c.key, values[c.key],
+        bindPrefix + "." + c.key);
+    }).join("");
+  }
   function assetsPage() {
     var a = S.assets;
     var list = call("listAssets", { query: a.query, floor: a.floor, userName: a.userName, status: a.status, page: a.page, pageSize: 50 });
@@ -5290,9 +5791,7 @@ window.TEMPLATE_DOCX_BASE64 =
         assetField("請款單號", "add-payment-no", f.paymentNo, "assets.add.paymentNo", true) +
         assetField("備註", "add-note", f.note, "assets.add.note") +
         assetField("座位編號/分機", "add-seat-ext", f.seatExt, "assets.add.seatExt") +
-        assetField("114/10/20盤點", "add-hist-check", f.histCheck, "assets.add.histCheck") +
-        assetField("座位編號/分機2", "add-seat-ext2", f.seatExt2, "assets.add.seatExt2") +
-        assetField("115/11/04盤點", "add-check115", f.check115, "assets.add.check115") +
+        editableAssetFieldsHtml("add-col", "assets.add", f) +
         "</div>" +
         (f.code.trim() ? '<p class="small dim">代碼年份辨識：' + esc(H.yearLabel(f.code)) + "</p>" : "") +
         '<button type="button" class="btn btn-primary" style="margin-top:12px" data-act="create-asset">新增到清冊</button></div>';
@@ -5334,8 +5833,9 @@ window.TEMPLATE_DOCX_BASE64 =
           " · 保管部門 " + esc(r.dept) + " · 部門總管理人 " + esc(r.deptManager || "未填") +
           " · 保管人 " + esc(r.custodian || "未填") +
           " · 原始位置 " + esc(r.locationRaw || "（空白）") + " · 異動日期 " + esc(r.changeDate || "未填") +
-          " · 114/10/20 盤點 " + esc(r.histCheck || "—") +
-          " · 115/11/04 盤點 " + esc(r.check115 || "—") + '</p><div class="form-grid">' +
+          H.currentAssetColumns().map(function (c) {
+            return " · " + esc(c.label) + " " + esc(r[c.key] || "—");
+          }).join("") + '</p><div class="form-grid">' +
           assetField("名稱", "edit-name", e.name, "assets.edit.name") +
           floorSelect("edit-floor", e.floor, "assets.edit.floor") +
           locationSelect(e.floor, e.location, list.locationsByFloor) +
@@ -5359,9 +5859,7 @@ window.TEMPLATE_DOCX_BASE64 =
           assetField("請款單號", "edit-payment-no", e.paymentNo, "assets.edit.paymentNo", true) +
           assetField("備註", "edit-note", e.note, "assets.edit.note") +
           assetField("座位編號/分機", "edit-seat-ext", e.seatExt, "assets.edit.seatExt") +
-          assetField("114/10/20盤點", "edit-hist-check", e.histCheck, "assets.edit.histCheck") +
-          assetField("座位編號/分機2", "edit-seat-ext2", e.seatExt2, "assets.edit.seatExt2") +
-          assetField("115/11/04盤點", "edit-check115", e.check115, "assets.edit.check115") +
+          editableAssetFieldsHtml("edit-col", "assets.edit", e) +
           "</div>" + (canEdit()
             ? '<button type="button" class="btn btn-primary" style="margin-top:12px" data-act="save-asset">儲存修改</button>'
             : '<p class="small dim" style="margin:12px 0 0">檢視者權限：以上欄位只能檢視，不能修改。</p>') +
@@ -6050,13 +6548,14 @@ window.TEMPLATE_DOCX_BASE64 =
     var keys = ["employeeId", "code", "dept", "deptManager", "custodian",
       "userName", "name", "changeDate", "employmentStatus", "accountType",
       "amortYears", "brand", "model", "serialNo", "spec", "amount", "supplier",
-      "acquireDate", "purchaseNo", "paymentNo", "note", "seatExt", "histCheck",
-      "seatExt2", "check115"].filter(function (k) {
+      "acquireDate", "purchaseNo", "paymentNo", "note", "seatExt"]
+      .concat(H.currentAssetColumns().map(function (c) { return c.key; }))
+      .filter(function (k) {
         return rows.some(function (r) { return r[k] !== undefined && r[k] !== ""; }) ||
           k === "code" || k === "name";
       });
     var head = keys.map(function (k) {
-      return "<th>" + esc(H.assetColumnByKey[k].label) + "</th>";
+      return "<th>" + esc(H.assetColumnByKey[k] ? H.assetColumnByKey[k].label : k) + "</th>";
     }).join("") + "<th>辨識位置（樓層／使用地點）</th><th>年份</th>";
     var body = rows.slice(0, 50).map(function (r) {
       var loc = H.parseLocation(r.locationRaw);
@@ -6081,7 +6580,7 @@ window.TEMPLATE_DOCX_BASE64 =
     var pendingCount = imp.rows.filter(function (r) { return H.parseLocation(r.locationRaw).pending; }).length;
     var html = noticeHtml(imp.notice) +
       '<section class="card"><h2 class="section-title">匯入其他部門資產文件</h2>' +
-      '<p class="small dim" style="line-height:1.75">支援 Excel（.xlsx）與 CSV。系統會自動辨識欄位（資產代碼／編號、名稱、保管部門、部門總管理人、保管人、使用人、精確位置、異動日期、在職/離職、列帳/列管、攤提年限、廠牌、型號、機器序號 或 鑰匙No.、詳細規格、本位幣、供應廠商、取得日期、請購單號、請款單號、備註、座位編號/分機、114/10/20盤點、座位編號/分機2、115/11/04盤點等總表全部欄位），位置寫法不同也會嘗試拆出樓層（2F／3F／4F／12F 等），拆不出來的標記「位置待確認」，匯入後再人工補正。匯入屬於系統設定，管理者以上才能匯入，檢視者只能檢視。</p>' +
+      '<p class="small dim" style="line-height:1.75">支援 Excel（.xlsx）與 CSV。系統會自動辨識欄位（資產代碼／編號、名稱、保管部門、部門總管理人、保管人、使用人、精確位置、異動日期、在職/離職、列帳/列管、攤提年限、廠牌、型號、機器序號 或 鑰匙No.、詳細規格、本位幣、供應廠商、取得日期、請購單號、請款單號、備註、座位編號/分機、114/10/20盤點、座位編號/分機2、115/11/04盤點與自訂欄位等全部欄位，欄位改過名稱的用新名稱辨識），位置寫法不同也會嘗試拆出樓層（2F／3F／4F／12F 等），拆不出來的標記「位置待確認」，匯入後再人工補正。匯入屬於系統設定，管理者以上才能匯入，檢視者只能檢視。</p>' +
       '<label class="label" for="import-file">選擇清冊檔案</label>' +
       '<input id="import-file" type="file" accept=".xlsx,.csv,.txt,.tsv" class="input"' + dis + '>' +
       '<div style="margin-top:16px"><label class="label" for="import-paste">或直接貼上表格內容（第一列為表頭，Tab 或逗號分隔）</label>' +
@@ -6706,10 +7205,17 @@ window.TEMPLATE_DOCX_BASE64 =
         : "匯出預覽 — 亞衛資產清冊總表（Excel）";
       sub = "檔名：" + p.filename + " · " +
         (isFull
-          ? "完整總表共 " + p.rows.length + " 筆，包含所有部門的全部資產，依部門與單位分 " +
-            p.groups.length + " 個分頁，不受目前篩選條件、搜尋關鍵字、勾選狀態或分頁影響。"
-          : "目前篩選結果共 " + p.rows.length + " 筆，依部門與單位分 " +
-            p.groups.length + " 個分頁。") +
+          ? "完整總表共 " + p.rows.length + " 筆，包含所有部門的全部資產，" +
+            (p.format === "master"
+              ? "第 1 頁「資產總表」放全部資產，後面依各部門分頁（共 " +
+                p.groups.length + " 個分頁），"
+              : "依部門與單位分 " + p.groups.length + " 個分頁，") +
+            "不受目前篩選條件、搜尋關鍵字、勾選狀態或分頁影響。"
+          : "目前篩選結果共 " + p.rows.length + " 筆，" +
+            (p.format === "master"
+              ? "第 1 頁「資產總表」放這次匯出的全部資產，後面依各部門分頁（共 " +
+                p.groups.length + " 個分頁）。"
+              : "依部門與單位分 " + p.groups.length + " 個分頁。")) +
         "這是預覽，尚未匯出；選好匯出範圍、格式與要匯出的分類，確認後再按「確認匯出」。";
       body = '<p class="small" style="margin:0 0 8px"><strong>匯出範圍</strong></p>' +
         '<div class="preview-tabs" role="group" aria-label="匯出範圍">' +
@@ -6728,6 +7234,11 @@ window.TEMPLATE_DOCX_BASE64 =
             f + '" aria-pressed="' + (p.format === f) + '">' +
             esc(H.assetExportFormats[f].label) + "</button>";
         }).join("") + "</div>" +
+        '<p class="small dim" style="margin:0 0 10px">' +
+        (p.format === "master"
+          ? "總表格式跟公司資產總表原檔一樣：21 欄順序與名稱相同、白底標題列（不是綠色底），預設勾選這 21 欄；可編輯／新增欄位勾選後加在最後面。"
+          : "原始格式預設勾選基本 11 欄；可編輯／新增欄位勾選後加在最後面。") +
+        "</p>" +
         columnPickerHtml(p.format, "匯出欄位（" + fmt.label + "）", fmt.keys, exportKeys) +
         '<div class="preview-tabs" role="tablist" aria-label="部門分頁" style="margin-top:14px">' +
         p.groups.map(function (g, i) {
@@ -6802,11 +7313,11 @@ window.TEMPLATE_DOCX_BASE64 =
     var prevSheetName = p.groups && p.groups[p.sheetIdx] ? p.groups[p.sheetIdx].name : "";
     p.scope = scope;
     p.rows = fetchAssetExportRows(scope);
-    p.groups = H.assetExportGroups(p.rows);
+    p.groups = H.assetExportGroups(p.rows, p.format);
     p.fullTotal = call("listAssets", assetExportArgs("full", 1)).total;
     p.filteredTotal = call("listAssets", assetExportArgs("filtered", 1)).total;
     var idx = p.groups.findIndex(function (g) { return g.name === prevSheetName; });
-    if (idx < 0) {
+    if (idx < 0 && p.format !== "master") {
       idx = p.groups.findIndex(function (g) { return g.name === "亞衛_新聞部_工程製播中心"; });
     }
     p.sheetIdx = idx >= 0 ? idx : 0;
@@ -8978,6 +9489,7 @@ window.TEMPLATE_DOCX_BASE64 =
   }
   function render() {
     var data = boot();
+    syncAssetColumns(data);
     var root = document.getElementById("app");
     if (S.actor) {
       if (!data.session) {
@@ -9174,7 +9686,7 @@ window.TEMPLATE_DOCX_BASE64 =
       if (isViewer()) return;
       var file = el.files && el.files[0];
       if (!file) return;
-      H.parseImportFile(file).then(function (parsed) {
+      H.parseImportFile(file, boot().assetColumns).then(function (parsed) {
         S.imp.rows = parsed.rows; S.imp.headers = parsed.headers; S.imp.sourceName = file.name;
         S.imp.notice = parsed.rows.length
           ? "已辨識 " + parsed.rows.length + " 筆，請確認下方預覽後再匯入。"
@@ -9304,6 +9816,12 @@ window.TEMPLATE_DOCX_BASE64 =
       }
       return;
     }
+    if (ev.key === "Enter" && ev.target && ev.target.id === "col-new-label") {
+      ev.preventDefault(); doAddAssetColumn(); return;
+    }
+    if (ev.key === "Enter" && ev.target && ev.target.id === "col-edit-label") {
+      ev.preventDefault(); doRenameAssetColumn(); return;
+    }
     if (ev.key === "Enter" && ev.target && ev.target.id === "intranet-new-ip") {
       ev.preventDefault(); doAddIntranetIpRange(); return;
     }
@@ -9328,6 +9846,40 @@ window.TEMPLATE_DOCX_BASE64 =
         "正式版不是允許範圍內的 IP 就擋掉。";
       S.focusId = "intranet-new-ip";
     }, function (m) { S.intranet.notice = m; });
+  }
+  /* 欄位管理（資產總覽顯示欄位）：新增／改名／移除可編輯欄位。
+     新增後自動勾選顯示；匯出不自動勾選，要在匯出預覽自己勾。
+     移除後顯示與兩種匯出的勾選一併拿掉。 */
+  function doAddAssetColumn() {
+    if (!canEdit()) { render(); return; }
+    tryCall(function () {
+      return call("addAssetColumn", { actor: S.actor, label: S.assets.newColumnLabel });
+    }, function (res) {
+      syncAssetColumns({ assetColumns: res.assetColumns });
+      if (columnPrefs.display.indexOf(res.column.key) < 0) {
+        columnPrefs.display = H.assetDisplayKeys.filter(function (k) {
+          return k === res.column.key || columnPrefs.display.indexOf(k) >= 0;
+        });
+        saveColumnPrefs();
+      }
+      S.assets.newColumnLabel = "";
+      S.assets.notice = "已新增欄位「" + res.column.label +
+        "」，已自動勾選顯示；可以在資產編輯裡填寫，匯出時也可以勾選。";
+      S.focusId = "col-new-label";
+    }, function (m) { S.assets.notice = m; S.focusId = "col-new-label"; });
+  }
+  function doRenameAssetColumn() {
+    if (!canEdit()) { render(); return; }
+    var key = S.assets.columnEditKey;
+    tryCall(function () {
+      return call("renameAssetColumn", { actor: S.actor, key: key,
+        label: S.assets.columnEditLabel });
+    }, function (res) {
+      syncAssetColumns({ assetColumns: res.assetColumns });
+      S.assets.columnEditKey = null; S.assets.columnEditLabel = "";
+      S.assets.notice = "欄位名稱已改為「" + res.column.label +
+        "」，顯示、資產編輯與匯出表頭都用新名稱，已填的值不變。";
+    }, function (m) { S.assets.notice = m; S.focusId = "col-edit-label"; });
   }
   document.addEventListener("click", function (ev) {
     var el = ev.target.closest("[data-act]");
@@ -9366,6 +9918,8 @@ window.TEMPLATE_DOCX_BASE64 =
         return call("resetToOriginal", { actor: S.actor });
       }, function (res) {
         S.resetConfirm = false;
+        S.assets.columnEditKey = null; S.assets.columnRemoveKey = null;
+        S.assets.newColumnLabel = "";
         S.selection.clear(); S.preview = null;
         clearNav(); S.tab = "dashboard";
         S.shellNotice = "已恢復原始清冊：" + res.assetCount +
@@ -9547,6 +10101,48 @@ window.TEMPLATE_DOCX_BASE64 =
       S.fieldFromDetail = true; S.inv.field.page = 1; render(); window.scrollTo(0, 0);
     }
     else if (act === "toggle-add") { S.assets.showAdd = !S.assets.showAdd; render(); }
+    else if (act === "col-add") { doAddAssetColumn(); }
+    else if (act === "col-edit") {
+      var editCol = H.currentAssetColumns().find(function (c) {
+        return c.key === el.dataset.key;
+      });
+      if (editCol) {
+        S.assets.columnEditKey = editCol.key;
+        S.assets.columnEditLabel = editCol.label;
+        S.assets.columnRemoveKey = null;
+        S.focusId = "col-edit-label";
+      }
+      render();
+    }
+    else if (act === "col-edit-save") { doRenameAssetColumn(); }
+    else if (act === "col-edit-cancel") {
+      S.assets.columnEditKey = null; S.assets.columnEditLabel = ""; render();
+    }
+    else if (act === "col-remove-ask") {
+      S.assets.columnRemoveKey = el.dataset.key;
+      S.assets.columnEditKey = null; S.assets.columnEditLabel = "";
+      render();
+    }
+    else if (act === "col-remove-cancel") { S.assets.columnRemoveKey = null; render(); }
+    else if (act === "col-remove-confirm") {
+      var removeKey = S.assets.columnRemoveKey;
+      tryCall(function () {
+        return call("removeAssetColumn", { actor: S.actor, key: removeKey });
+      }, function (res) {
+        syncAssetColumns({ assetColumns: res.assetColumns });
+        ["display", "master", "original"].forEach(function (scope) {
+          columnPrefs[scope] = columnPrefs[scope].filter(function (k) {
+            return k !== removeKey;
+          });
+        });
+        saveColumnPrefs();
+        S.assets.columnRemoveKey = null;
+        if (S.assets.edit) delete S.assets.edit[removeKey];
+        if (S.assets.add) delete S.assets.add[removeKey];
+        S.assets.notice = "已移除欄位「" + res.removed.label +
+          "」，顯示、資產編輯與匯出都不再出現。";
+      }, function (m) { S.assets.notice = m; S.assets.columnRemoveKey = null; });
+    }
     else if (act === "expand-asset") {
       if (S.assets.expandedId === id) { S.assets.expandedId = null; S.assets.edit = null; }
       else {
@@ -9561,9 +10157,12 @@ window.TEMPLATE_DOCX_BASE64 =
           brand: r.brand, model: r.model, serialNo: r.serialNo || "", spec: r.spec || "",
           amount: r.amount || "", supplier: r.supplier || "",
           acquireDate: r.acquireDate || "", purchaseNo: r.purchaseNo || "",
-          paymentNo: r.paymentNo || "", note: r.note, seatExt: r.seatExt || "",
-          histCheck: r.histCheck || "", seatExt2: r.seatExt2 || "",
-          check115: r.check115 || "" } : null;
+          paymentNo: r.paymentNo || "", note: r.note, seatExt: r.seatExt || "" } : null;
+        if (S.assets.edit) {
+          H.currentAssetColumns().forEach(function (c) {
+            S.assets.edit[c.key] = r[c.key] || "";
+          });
+        }
         syncEditUser();
       }
       render();
@@ -9571,24 +10170,37 @@ window.TEMPLATE_DOCX_BASE64 =
     else if (act === "save-asset") {
       var e = S.assets.edit;
       syncEditUser();
+      var payload = { actor: S.actor, id: e.id, employeeId: e.employeeId, dept: e.dept,
+        deptManager: e.deptManager, custodian: e.custodian, floor: e.floor,
+        location: e.location, userName: e.userName, name: e.name,
+        changeDate: e.changeDate, employmentStatus: e.employmentStatus,
+        accountType: e.accountType, amortYears: e.amortYears,
+        brand: e.brand, model: e.model, serialNo: e.serialNo, spec: e.spec,
+        amount: e.amount, supplier: e.supplier, acquireDate: e.acquireDate,
+        purchaseNo: e.purchaseNo, paymentNo: e.paymentNo, note: e.note,
+        seatExt: e.seatExt };
+      H.currentAssetColumns().forEach(function (c) { payload[c.key] = e[c.key] || ""; });
       tryCall(function () {
-        return call("updateAsset", { actor: S.actor, id: e.id, employeeId: e.employeeId, dept: e.dept,
-          deptManager: e.deptManager, custodian: e.custodian, floor: e.floor,
-          location: e.location, userName: e.userName, name: e.name,
-          changeDate: e.changeDate, employmentStatus: e.employmentStatus,
-          accountType: e.accountType, amortYears: e.amortYears,
-          brand: e.brand, model: e.model, serialNo: e.serialNo, spec: e.spec,
-          amount: e.amount, supplier: e.supplier, acquireDate: e.acquireDate,
-          purchaseNo: e.purchaseNo, paymentNo: e.paymentNo, note: e.note,
-          seatExt: e.seatExt, histCheck: e.histCheck, seatExt2: e.seatExt2,
-          check115: e.check115 });
+        return call("updateAsset", payload);
       }, function () { S.assets.notice = e.code + " 已更新，操作紀錄已留痕"; },
         function (m) { S.assets.notice = m; });
     }
     else if (act === "create-asset") {
       var f = S.assets.add;
       if (!f.code.trim() || !f.name.trim()) { S.assets.notice = "資產代碼與名稱必填"; render(); return; }
-      tryCall(function () { return call("createAsset", Object.assign({ actor: S.actor }, f)); },
+      var createPayload = Object.assign({ actor: S.actor }, f);
+      ["histCheck", "seatExt2", "check115"].forEach(function (k) {
+        if (!H.currentAssetColumns().some(function (c) { return c.key === k; })) {
+          delete createPayload[k];
+        }
+      });
+      Object.keys(createPayload).forEach(function (k) {
+        if (/^custom_\d+$/.test(k) &&
+            !H.currentAssetColumns().some(function (c) { return c.key === k; })) {
+          delete createPayload[k];
+        }
+      });
+      tryCall(function () { return call("createAsset", createPayload); },
         function () { S.assets.notice = "已新增資產 " + f.code; S.assets.showAdd = false; S.assets.add = null; },
         function (m) { S.assets.notice = m; });
     }
@@ -9734,9 +10346,22 @@ window.TEMPLATE_DOCX_BASE64 =
     }
     else if (act === "preview-format") {
       if (S.preview && S.preview.kind === "assets") {
+        var prevSheet = S.preview.groups[S.preview.sheetIdx]
+          ? S.preview.groups[S.preview.sheetIdx].name : "";
         S.preview.format = el.dataset.format === "master" ? "master" : "original";
         columnPrefs.format = S.preview.format;
         saveColumnPrefs();
+        /* 總表格式第 1 頁是「資產總表」，分頁要跟著格式重組 */
+        S.preview.groups = H.assetExportGroups(S.preview.rows, S.preview.format);
+        var sheetIdx = S.preview.groups.findIndex(function (g) {
+          return g.name === prevSheet;
+        });
+        if (sheetIdx < 0 && S.preview.format !== "master") {
+          sheetIdx = S.preview.groups.findIndex(function (g) {
+            return g.name === "亞衛_新聞部_工程製播中心";
+          });
+        }
+        S.preview.sheetIdx = sheetIdx >= 0 ? sheetIdx : 0;
         S.preview.filename = exportFilename(S.preview.format, S.preview.scope);
         render();
       }
@@ -9761,7 +10386,8 @@ window.TEMPLATE_DOCX_BASE64 =
           }
           /* 完整總表確認匯出時再重新抓一次全部資產，之後新增的資產也包含在內 */
           var exportRows = p.scope === "full" ? fetchAssetExportRows("full") : p.rows;
-          H.downloadBlob(H.buildAssetXlsx(exportRows, p.format, columnPrefs[p.format]), p.filename);
+          H.downloadBlob(H.buildAssetXlsx(exportRows, p.format,
+            columnPrefs[p.format], boot().assetColumns), p.filename);
           S.assets.notice = p.scope === "full"
             ? "已匯出完整總表 Excel（" + H.assetExportFormats[p.format].label +
               "，勾選 " + columnPrefs[p.format].length + " 欄）：全部資產共 " + exportRows.length +
@@ -9940,7 +10566,7 @@ window.TEMPLATE_DOCX_BASE64 =
       var sep = S.imp.paste.indexOf("\t") >= 0 ? "\t" : ",";
       var grid = S.imp.paste.split(/\r?\n/).filter(function (l) { return l.trim(); })
         .map(function (l) { return l.split(sep).map(function (c) { return c.trim(); }); });
-      var parsed = H.rowsToImportRows(grid);
+      var parsed = H.rowsToImportRows(grid, boot().assetColumns);
       S.imp.rows = parsed.rows; S.imp.headers = parsed.headers; S.imp.sourceName = "貼上內容";
       S.imp.notice = parsed.rows.length ? "已辨識 " + parsed.rows.length + " 筆，請確認預覽。" : "辨識不到資產列，請確認表頭。";
       render();
